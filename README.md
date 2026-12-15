@@ -141,3 +141,11 @@ The registration record is voluntary and public. Evaluators should not post priv
 The register measures participation and reported software replication only. It is not a download counter and does not establish hardware-backed trust, live OT/ICS capability, safety certification, regulatory approval, or general security certification.
 
 The pinned evaluator archive and checksum sidecar are distributed from the release handoff location. Before use, evaluators must verify the checksum and follow [the external replication handoff guide](docs/EXTERNAL_REPLICATION_HANDOFF.md).
+
+9. Subsequent integrated master acceptance — 15 December 2026
+
+A separate developer-run acceptance test was executed against the integrated ThreeLineage repository in Android Termux on 15 December 2026. The terminal output recorded **185 passed in 5.72 seconds** across **24 selected test modules**, covering selected SIGILITH, AXIOMOS, TRACEGUARD and transaction-path checks, including approvals, replay handling, tampering, fail-closed behaviour, ledger checks, crash recovery, expiry, execution-boundary fault injection and HTTP integration.
+
+The detailed record is published at [evidence/master-acceptance-20261215.md](evidence/master-acceptance-20261215.md).
+
+This is a subsequent internal developer acceptance result for the integrated repository, not a result from the focused V1.0.0 release-gate package. It does not change or replace the V1.0.0 release results, pinned independent-replication snapshot, release tag, or historical manifest. It is not independent replication, third-party certification, a claim that every legacy repository test passed, or proof against every possible attack. The record identifies the environment and coverage limitations and does not claim a source commit or dependency snapshot that was not captured in the supplied terminal output.
