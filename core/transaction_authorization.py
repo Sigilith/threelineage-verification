@@ -3,6 +3,7 @@
 
 import contextlib
 import fcntl
+import hashlib
 import os
 import sqlite3
 import time
@@ -78,9 +79,14 @@ class SQLiteReplayStore:
         return cls(path)
 
     @classmethod
-    def migrate_legacy_store(cls, path: str | Path) -> "SQLiteReplayStore":
-        """One-time, explicit v1->v2 sidecar migration; preserves every approval row."""
+    def migrate_legacy_store(cls, path: str | Path, *, expected_db_sha256: str) -> "SQLiteReplayStore":
+        """One-time v1->v2 migration, gated by a hash from an independent trusted backup."""
         path = str(path)
+        if not isinstance(expected_db_sha256, str) or len(expected_db_sha256) != 64:
+            raise ValueError("Migration requires an independently verified database SHA-256")
+        actual_db_sha256 = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        if not __import__("hmac").compare_digest(actual_db_sha256, expected_db_sha256.lower()):
+            raise sqlite3.IntegrityError("Legacy migration database hash does not match trusted checkpoint")
         manager = AuthSidecarManager(path)
         if not Path(path).is_file() or not manager.exists():
             raise sqlite3.IntegrityError("Legacy migration requires both database and sidecar")
