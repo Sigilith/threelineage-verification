@@ -28,11 +28,17 @@ class ReplayProtectedHeartbeatVerifier:
 
     @classmethod
     def initialise_store(cls, state_file_path, *, recovery=False, max_drift_seconds=None):
-        """Provision an empty store; recovery requires an enforced quarantine.
+        """Provision a genuinely new store only.
 
-        Never call this automatically at process start. When replacing a lost
-        store, pass recovery=True and the former verifier's drift window.
+        Lost replay history cannot be safely replaced by a wall-clock quarantine.
+        Recovery requires restoring a trusted checkpoint or a separately governed
+        key/identity rollover; this method deliberately refuses automated recovery.
         """
+        if recovery or max_drift_seconds is not None:
+            raise ValueError(
+                "Automated replay-store recovery is disabled; restore a trusted checkpoint "
+                "or complete an independently authorised identity/key rollover"
+            )
         path = os.fspath(state_file_path)
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
@@ -42,16 +48,11 @@ class ReplayProtectedHeartbeatVerifier:
                 generation, _ = manager.load_and_verify()
                 if generation != 0:
                     raise ValueError("Replay store already exists; refusing to reinitialise")
-                records = {"nonces": [], "timestamps": {}, "store_id": hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest()}
-                if recovery:
-                    if (not isinstance(max_drift_seconds, (int, float))
-                            or not math.isfinite(max_drift_seconds)
-                            or max_drift_seconds <= 0):
-                        raise ValueError("Recovery requires a positive max_drift_seconds")
-                    records["accept_after"] = time.time() + float(max_drift_seconds)
-                    records["recovery_quarantine"] = True
-                elif max_drift_seconds is not None:
-                    raise ValueError("max_drift_seconds is only valid for recovery")
+                records = {
+                    "nonces": [],
+                    "timestamps": {},
+                    "store_id": hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest(),
+                }
                 manager.commit(1, records)
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
@@ -60,16 +61,6 @@ class ReplayProtectedHeartbeatVerifier:
     def _require_store(generation: int) -> None:
         if generation == 0:
             raise ValueError("Integrity failure: replay store missing; explicit provisioning required")
-
-    @staticmethod
-    def _require_recovery_quarantine(state_records: dict) -> None:
-        accept_after = state_records.get("accept_after")
-        if accept_after is not None:
-            if (not isinstance(accept_after, (int, float))
-                    or not math.isfinite(accept_after)):
-                raise ValueError("Integrity failure: invalid recovery quarantine deadline")
-            if time.time() < accept_after:
-                raise ValueError("Recovery quarantine active; telemetry acceptance is disabled")
 
     @staticmethod
     def _nonce_state_key(node_id: str, nonce: str) -> str:
@@ -87,7 +78,6 @@ class ReplayProtectedHeartbeatVerifier:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
                 self._require_store(generation)
-                self._require_recovery_quarantine(state_records)
                 if state_records.get("store_id") != self.store_id:
                     raise ValueError("Integrity failure: telemetry store identity does not match this path")
             finally:
@@ -152,9 +142,6 @@ class ReplayProtectedHeartbeatVerifier:
                     "nonces": sorted(updated_timestamps),
                     "timestamps": updated_timestamps,
                 }
-                for field in ("accept_after", "recovery_quarantine"):
-                    if field in state_records:
-                        updated_records[field] = state_records[field]
                 manager.commit(generation + 1, updated_records)
                 self._state_generation = generation + 1
                 return True
