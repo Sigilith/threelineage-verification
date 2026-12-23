@@ -6,6 +6,11 @@
       "size_bytes": 1602
     },
     {
+      "path": ".github/workflows/replay-store-branch-validation.yml",
+      "sha256": "7dab5f0d77105b8aec100b9b0f02c4d9c4da40661a85f1d47cd7735402cd4ffa",
+      "size_bytes": 1738
+    },
+    {
       "path": ".github/workflows/replication-validation.yml",
       "sha256": "331f6f05f632f016d97d569cd83d908f455ba7520fa878cf928d5319148f9ddd",
       "size_bytes": 1281
@@ -42,8 +47,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "95f8866b2c4fbe0410463853923b084af8a4f3c718dec0b3ae4c6e1c0998133e",
-      "size_bytes": 8116
+      "sha256": "e1247353ea687f45fea99ce344efad2732defe3cc31c37f5791877f7a46364ec",
+      "size_bytes": 9396
     },
     {
       "path": "SECURITY.md",
@@ -197,8 +202,8 @@
     },
     {
       "path": "core/telemetry_verifier.py",
-      "sha256": "1166f95d11f22e32b5d1271d4601515853863dd82aabee2a2243c7e9349891c4",
-      "size_bytes": 8219
+      "sha256": "35b495de5624b502244c65e7e93e4d1464a04637475dfefe8683c153b21f3000",
+      "size_bytes": 13365
     },
     {
       "path": "core/traceguard.py",
@@ -212,8 +217,8 @@
     },
     {
       "path": "core/verifier_auth.py",
-      "sha256": "9de1e347a3eb42cdf40f4ec3e9f36015d3549bf38990c238f7d35a9741d733c9",
-      "size_bytes": 7759
+      "sha256": "8780816fbe9bcce62957984c4a57dd09bbaa28de00026f64f2f9811e3c3cc337",
+      "size_bytes": 8476
     },
     {
       "path": "docs/ARCHITECTURE.md",
@@ -242,8 +247,8 @@
     },
     {
       "path": "docs/THREAT_MODEL.md",
-      "sha256": "e7dd25e22c324f40d1c39a2b4b95ed010c6aafcd4901de8da2290b6f57cf110a",
-      "size_bytes": 3202
+      "sha256": "ab113e55e3611356f0a65d7094474abcd3a424c7cc6371655b18c085dc99cd80",
+      "size_bytes": 4440
     },
     {
       "path": "docs/UK_CNI_THREAT_MATRIX.md",
@@ -276,6 +281,11 @@
       "size_bytes": 1269
     },
     {
+      "path": "evidence/master-acceptance-20261215.md",
+      "sha256": "6fa017714c8a397d7181220e61af28639cd6cb095330e5bbeb888468750b3e6b",
+      "size_bytes": 3385
+    },
+    {
       "path": "evidence/rc22-pre-integration-release-gate.log",
       "sha256": "c092aa0a256b9745cff8067fa45622ba03433069bf84c8a5e0d7bbe8a046703f",
       "size_bytes": 2021
@@ -292,8 +302,8 @@
     },
     {
       "path": "harnesses/ADV-003-B-R1A.py",
-      "sha256": "f21e2c59af240e8e9aa3b1ac435eb1b9e270732186f0a194c056bf05f5df9f12",
-      "size_bytes": 12620
+      "sha256": "4a882b9350dc97df1715f47a9d989d6442dab316c77c3e5268ef60068f36e1c7",
+      "size_bytes": 12788
     },
     {
       "path": "harnesses/ADV-004-ELASTIC-PIPELINE.py",
@@ -431,6 +441,11 @@
       "size_bytes": 771
     },
     {
+      "path": "tests/test_replay_store_hardening.py",
+      "sha256": "1d2525131409ec1746100d7ea1450884ad8882458efe5e7b2d9509b177517902",
+      "size_bytes": 4577
+    },
+    {
       "path": "tests/test_replication_benchmark_comparator.py",
       "sha256": "432c2064c683988a8dfe1e33143c9b74c8a1900cffdccb6588f46450fd369c53",
       "size_bytes": 2973
@@ -442,8 +457,8 @@
     },
     {
       "path": "tests/test_telemetry_verifier_auth.py",
-      "sha256": "6431b5e17cdb24cfd204acc71ebae3b9250a0cc52944884ddbce97408e6979ef",
-      "size_bytes": 2193
+      "sha256": "dd1658e4639f668fb055d0ec2c13912665742f9eadc5aa7c35dfb639b9364498",
+      "size_bytes": 2336
     }
   ],
   "frozen_rc2_1_handover_archive_sha256": "32a9c5f8746d9416ea9184f417b479d206f012e37d46b91b1bc6b2ca77708011",
