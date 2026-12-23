@@ -133,14 +133,14 @@ class SQLiteReplayStore:
         ).fetchone()
         if table is None:
             raise sqlite3.DatabaseError("Integrity failure: consumed_approvals table missing")
-        columns = db.execute("PRAGMA table_info(consumed_approvals)").fetchall()
+        columns = db.execute("PRAGMA table_xinfo(consumed_approvals)").fetchall()
         expected = [
             ("key_id", "TEXT", 1, 1),
             ("nonce", "TEXT", 1, 2),
             ("transaction_digest", "TEXT", 1, 0),
-            ("consumed_at", "REAL", 1, 0),
+            ("consumed_at", "REAL", 1, 0, 0),
         ]
-        actual = [(r[1], str(r[2]).upper(), r[3], r[5]) for r in columns]
+        actual = [(r[1], str(r[2]).upper(), r[3], r[5], r[6]) for r in columns]
         if actual != expected:
             raise sqlite3.DatabaseError("Integrity failure: approval table schema or primary key altered")
         triggers = db.execute(
@@ -212,11 +212,11 @@ class SQLiteReplayStore:
                 )
                 updated_rows = self._get_all_rows(db)
                 db.execute("COMMIT")
-            except sqlite3.IntegrityError as exc:
+            except sqlite3.IntegrityError:
                 if db.in_transaction:
                     db.execute("ROLLBACK")
-                if "UNIQUE constraint failed" in str(exc):
-                    return False
+                # Duplicate approvals are handled by the explicit identity check
+                # above. Any SQL integrity exception is an unexpected failure.
                 raise
             except Exception:
                 if db.in_transaction:
