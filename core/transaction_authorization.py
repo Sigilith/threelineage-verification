@@ -135,9 +135,9 @@ class SQLiteReplayStore:
             raise sqlite3.DatabaseError("Integrity failure: consumed_approvals table missing")
         columns = db.execute("PRAGMA table_xinfo(consumed_approvals)").fetchall()
         expected = [
-            ("key_id", "TEXT", 1, 1),
-            ("nonce", "TEXT", 1, 2),
-            ("transaction_digest", "TEXT", 1, 0),
+            ("key_id", "TEXT", 1, 1, 0),
+            ("nonce", "TEXT", 1, 2, 0),
+            ("transaction_digest", "TEXT", 1, 0, 0),
             ("consumed_at", "REAL", 1, 0, 0),
         ]
         actual = [(r[1], str(r[2]).upper(), r[3], r[5], r[6]) for r in columns]
