@@ -40,7 +40,7 @@ def run_adv_004_elastic_pipeline() -> str:
     ledger_path = Path.cwd() / "traceguard_elastic.jsonl"
 
     engine = SigilithAutonomyEngine()
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
     ledger = TraceGuardLedger(ledger_path)
 
     print("[*] Stage 1: Evaluating destabilizing drift inside headroom (PERMIT_ATTENUATED)...")
