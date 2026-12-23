@@ -387,8 +387,8 @@
     },
     {
       "path": "scripts/run_release_gate.sh",
-      "sha256": "b071b41c77797d36f18a28aaf594202bf05234a8fb5f6da87df44be1fd7bfef2",
-      "size_bytes": 1498
+      "sha256": "b0b6043dcf947b633610e4424f767abcf20e9da0d9d6f1881698438cab06cba4",
+      "size_bytes": 1604
     },
     {
       "path": "tests/conftest.py",
