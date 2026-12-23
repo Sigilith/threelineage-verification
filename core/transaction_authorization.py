@@ -56,7 +56,7 @@ class SQLiteReplayStore:
         path = str(path)
         sidecar_path = Path(path + ".auth.json")
         db_path = Path(path)
-        if db_path.exists() or sidecar_path.exists():
+        if db_path.exists() or sidecar_path.exists() or Path(path + ".writer.lock").exists():
             raise sqlite3.IntegrityError(
                 "Refusing to initialise: database or authentication sidecar already exists"
             )
