@@ -107,6 +107,8 @@ def run(a):
                     leaf=ed25519.Ed25519PrivateKey.generate()
                     chain=_make_chain(root,orch,leaf,aid,(OBS,),time.time())
                     authority,auth_error=_authority(verifier,chain,scope,time.time())
+                    if scope==OBS and delta!=0.0:
+                        authority=None; auth_error="Observe-only delegation cannot request a state change"
                     is_degraded=degraded and asset in ("infusion-sim-01","monitor-sim-01")
                     env=engine.evaluate(current_state=states[asset],proposed_delta=delta,
                       recent_deltas=recent[asset],sensor_noise=.25 if is_degraded else .01,
