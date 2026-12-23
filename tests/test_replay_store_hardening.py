@@ -176,3 +176,12 @@ def test_simulated_full_disk_between_state_and_anchor_publication_fails_closed(s
     assert original_anchor.exists()
     with pytest.raises(ValueError, match="State generation ahead of freshness marker"):
         build(store)
+
+
+def test_deleted_telemetry_pair_cannot_be_reprovisioned_while_writer_marker_remains(store):
+    assert build(store).verify_and_accept(packet("once")) is True
+    store.unlink()
+    store.with_name(store.name + ".lock").unlink()
+    assert store.with_name(store.name + ".writer.lock").exists()
+    with pytest.raises(ValueError, match="already exists"):
+        Verifier.initialise_store(store)
