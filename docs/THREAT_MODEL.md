@@ -44,6 +44,18 @@ SQLite and the adjacent `.auth.json` sidecar are separate files. POSIX filesyste
 
 The verifier `.lock` marker resides on the same ordinary filesystem as the authenticated state envelope. The state envelope and marker must report exactly the same generation; a mismatch in either direction fails closed and requires administrative reconciliation. A process interruption between replacing the state envelope and replacing the marker can therefore leave a split pair. The marker can detect partial state truncation, missing components and unanchored state changes while it remains intact. It is not an independent trust anchor. An attacker with unconstrained write access who can restore both files simultaneously can restore an older valid pair. That paired rollback and full-host compromise are out of scope unless an external immutable store, remote witness or hardware monotonic counter is deployed.
 
+## Disk-full and interrupted-write recovery runbook
+
+1. Stop every verifier, Guardian worker and writer. Disable consequential execution until reconciliation is complete.
+2. Do not delete, truncate, rename or regenerate either side of a persistence pair. Preserve forensic copies of the SQLite database, `.auth.json`, SQLite `-wal/-shm` files, telemetry state envelope, telemetry `.lock` anchor, writer-lock markers and relevant logs.
+3. Identify a known-good checkpoint using hashes or signed custody records held separately from the affected host. A checksum calculated from the suspect files is not an independent trust reference.
+4. For the approval store, restore the matching database and v2 sidecar pair to the original canonical path. Confirm the database SHA-256 against the independent checkpoint, run SQLite `PRAGMA integrity_check`, and load the store so schema, path identity, HMAC and full-row state hash are verified. Never create a replacement sidecar from the current database.
+5. For telemetry, restore the matching state envelope and generation anchor pair to the original canonical path. Verify the envelope HMAC, state hash, generation equality and path-bound store identity before restarting a verifier.
+6. Reconcile any transaction whose effect status is uncertain against independently retained execution evidence. Re-authorise uncertain actions under a new authority/key epoch rather than replaying the old approval.
+7. If no trusted matching checkpoint or independent execution evidence exists, keep the affected store unavailable. There is no safe automatic repair that can reconstruct lost replay history.
+
+The legacy approval-sidecar migration is not a recovery shortcut. It must be run offline against a checkpointed database, with no WAL/SHM files, and with an expected database SHA-256 obtained from an independently protected backup or witness.
+
 ## Security claim boundary
 
 Included tests demonstrate only the observed behaviour of this code, under the documented test environment and commands. A passing adversarial harness is not independent assessment, certification, proof of complete threat coverage or proof against all attackers. No claim is made against compromised process memory, privileged host access, stolen runtime keys, or rollback of both local state and marker.
