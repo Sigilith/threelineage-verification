@@ -23,7 +23,7 @@
 - approval-store sidecars authenticate canonical, length-unambiguous full rows (key ID, nonce, transaction digest and consumed timestamp), not concatenated nonce strings;
 - approval-store startup validates the exact required table schema, primary key, duplicate identities and absence of triggers; duplicate consumption is checked in application code inside the write transaction;
 - a missing approval database or sidecar fails closed; provisioning is explicit and never doubles as recovery;
-- legacy v1 approval sidecars require an explicit, HMAC-verified one-off migration; no sidecar is regenerated from unauthenticated database contents;
+- legacy v1 approval sidecars require an explicit one-off migration, a valid legacy HMAC and a database SHA-256 obtained independently from a trusted offline checkpoint; the legacy hash's delimiter ambiguity means the sidecar alone is insufficient to authorise migration;
 - integrity failures reject state loading/consumption rather than silently healing it.
 
 ## Telemetry replay store lifecycle
@@ -38,7 +38,7 @@
 
 ### SQLite / sidecar crash-consistency window
 
-SQLite and the adjacent `.auth.json` sidecar are separate files. POSIX filesystem operations do not provide a single atomic transaction spanning both files. The store commits the SQLite transaction and then atomically replaces the sidecar. A hard power loss or `SIGKILL` strictly between the SQLite commit and the `os.replace()` of the sidecar leaves a detectable state-hash mismatch. On the next access, the implementation must fail closed. Recovery requires administrative reconciliation from trusted evidence; there is no silent auto-healing. This is an intentional fail-closed recovery boundary, not a claim of cross-file crash atomicity.
+SQLite and the adjacent `.auth.json` sidecar are separate files. POSIX filesystem operations do not provide a single atomic transaction spanning both files. The store commits SQLite and then atomically replaces the sidecar. A crash or full disk between those operations leaves a detectable mismatch and the store remains locked. Do not delete either file or regenerate a sidecar from the database. Recovery procedure: stop every writer; preserve byte-for-byte copies of the database, sidecar, WAL/SHM files and logs; restore a matching database+sidecar pair from a separately protected backup, or have an administrator reconcile against independently retained approval evidence and perform a reviewed migration. If no trusted matching checkpoint exists, keep the store unavailable and re-authorise affected approvals under a new authority/key epoch. There is deliberately no automatic repair that could bless attacker-edited rows.
 
 ### Adjacent `.lock` freshness marker
 
