@@ -6,6 +6,7 @@ import fcntl
 import hashlib
 import hmac
 import os
+import re
 import sqlite3
 import time
 from pathlib import Path
@@ -133,6 +134,9 @@ class SQLiteReplayStore:
         ).fetchone()
         if table is None:
             raise sqlite3.DatabaseError("Integrity failure: consumed_approvals table missing")
+        normalise_sql = lambda value: re.sub(r"\\s+", " ", value).strip().upper()
+        if normalise_sql(table[0]) != normalise_sql(cls._TABLE_SQL):
+            raise sqlite3.DatabaseError("Integrity failure: approval table definition altered")
         columns = db.execute("PRAGMA table_xinfo(consumed_approvals)").fetchall()
         expected = [
             ("key_id", "TEXT", 1, 1, 0),
