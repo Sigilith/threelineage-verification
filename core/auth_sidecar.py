@@ -57,8 +57,19 @@ def compute_legacy_state_hash(nonces: list) -> str:
     return h.hexdigest()
 
 
-def compute_hmac(version: int, monotonic_counter: int, state_hash: str, secret: bytes) -> str:
-    payload = f"{version}:{monotonic_counter}:{state_hash}".encode("utf-8")
+def compute_hmac(
+    version: int, monotonic_counter: int, state_hash: str,
+    secret: bytes, store_id: str | None = None,
+) -> str:
+    if version == 1:
+        payload = f"{version}:{monotonic_counter}:{state_hash}".encode("utf-8")
+    else:
+        if not isinstance(store_id, str) or not store_id:
+            raise ValueError("Version-2 sidecar requires a store identity")
+        payload = json.dumps(
+            [version, monotonic_counter, state_hash, store_id],
+            separators=(",", ":"), ensure_ascii=False,
+        ).encode("utf-8")
     return hmac.new(secret, payload, hashlib.sha256).hexdigest()
 
 
@@ -66,6 +77,7 @@ class AuthSidecarManager:
     def __init__(self, db_path: str):
         self.db_path = Path(db_path)
         self.sidecar_path = Path(str(db_path) + ".auth.json")
+        self.store_id = hashlib.sha256(os.path.realpath(str(db_path)).encode("utf-8")).hexdigest()
         self.secret = get_hmac_secret()
 
     def exists(self) -> bool:
@@ -95,7 +107,9 @@ class AuthSidecarManager:
             isinstance(v, str) for v in (stored_hash, stored_hmac)
         ):
             raise ValueError("Integrity failure: incomplete sidecar schema fields")
-        expected = compute_hmac(version, counter, stored_hash, self.secret)
+        if version == 2 and data.get("store_id") != self.store_id:
+            raise ValueError("Integrity failure: approval store identity does not match this path")
+        expected = compute_hmac(version, counter, stored_hash, self.secret, data.get("store_id"))
         if not hmac.compare_digest(expected, stored_hmac):
             raise ValueError("Integrity failure: HMAC signature mismatch")
         if version == 1:
@@ -114,11 +128,12 @@ class AuthSidecarManager:
             raise ValueError("Invalid sidecar counter")
         state_hash = compute_state_hash(rows)
         version = 2
-        signature = compute_hmac(version, new_counter, state_hash, self.secret)
+        signature = compute_hmac(version, new_counter, state_hash, self.secret, self.store_id)
         payload = {
             "version": version,
             "monotonic_counter": new_counter,
             "state_hash": state_hash,
+            "store_id": self.store_id,
             "hmac_signature": signature,
         }
         self.sidecar_path.parent.mkdir(parents=True, exist_ok=True)
