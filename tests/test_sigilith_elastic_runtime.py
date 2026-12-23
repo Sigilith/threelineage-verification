@@ -44,7 +44,7 @@ def test_sigilith_four_cases_headroom_and_direction() -> None:
 
 def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
     engine = SigilithAutonomyEngine()
-    store = SQLiteReplayStore(tmp_path / "guardian.db")
+    store = SQLiteReplayStore.initialize_store(tmp_path / "guardian.db")
     ledger = TraceGuardLedger(tmp_path / "traceguard.jsonl")
 
     # 1. Attenuated action succeeds once, records telemetry, and rejects replay
