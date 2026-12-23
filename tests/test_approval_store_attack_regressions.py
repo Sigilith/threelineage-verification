@@ -147,3 +147,25 @@ def test_provisioning_refuses_existing_partial_state(tmp_path):
     Path(str(path) + ".auth.json").write_text("{}", encoding="utf-8")
     with pytest.raises(sqlite3.IntegrityError, match="Refusing to initialise"):
         SQLiteReplayStore.initialize_store(path)
+
+
+def test_simulated_full_disk_during_sidecar_save_leaves_store_fail_closed(tmp_path, monkeypatch):
+    path = tmp_path / "disk-full.sqlite"
+    store = provision(path)
+
+    def disk_full(self, counter, rows):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(AuthSidecarManager, "commit", disk_full)
+    with pytest.raises(OSError, match="No space left"):
+        store.consume("key", "not-yet-authorised", "digest")
+
+    # SQLite committed before sidecar publication. Neither deleting files nor
+    # constructing a new store may silently heal the mismatch.
+    with sqlite3.connect(path) as db:
+        assert db.execute(
+            "SELECT COUNT(*) FROM consumed_approvals WHERE nonce='not-yet-authorised'"
+        ).fetchone()[0] == 1
+    with pytest.raises(sqlite3.IntegrityError, match="state hash mismatch"):
+        SQLiteReplayStore(path)
+    assert Path(str(path) + ".auth.json").exists()
