@@ -136,21 +136,45 @@ class ReplayProtectedHeartbeatVerifier:
                     return False
 
                 cutoff = time.time() - self.max_drift_seconds
-                pruned_before = float(state_records.get("pruned_before", 0.0))
-                expired = [t for t in current_timestamps.values() if t < cutoff]
-                if expired:
-                    pruned_before = max(pruned_before, *expired)
-                if timestamp <= pruned_before:
+                per_node_pruned_before = state_records.get("per_node_pruned_before", {})
+                if not isinstance(per_node_pruned_before, dict):
+                    raise ValueError("Integrity failure: invalid per-node pruning watermark schema")
+                for stored_node, watermark in per_node_pruned_before.items():
+                    if (not isinstance(stored_node, str)
+                            or not isinstance(watermark, (int, float))
+                            or not math.isfinite(watermark)):
+                        raise ValueError("Integrity failure: invalid per-node pruning watermark")
+                if timestamp <= float(per_node_pruned_before.get(node_id, 0.0)):
                     return False
 
-                updated_timestamps = {k: t for k, t in current_timestamps.items() if t >= cutoff}
+                updated_timestamps = {}
+                updated_watermarks = dict(per_node_pruned_before)
+                for stored_key, stored_timestamp in current_timestamps.items():
+                    if not isinstance(stored_timestamp, (int, float)) or not math.isfinite(stored_timestamp):
+                        raise ValueError("Integrity failure: invalid stored nonce timestamp")
+                    try:
+                        identity = json.loads(stored_key)
+                    except (TypeError, json.JSONDecodeError) as exc:
+                        raise ValueError("Integrity failure: malformed stored nonce identity") from exc
+                    if (not isinstance(identity, list) or len(identity) != 2
+                            or not all(isinstance(part, str) for part in identity)):
+                        raise ValueError("Integrity failure: malformed stored nonce identity")
+                    stored_node = identity[0]
+                    if stored_timestamp < cutoff:
+                        updated_watermarks[stored_node] = max(
+                            float(updated_watermarks.get(stored_node, 0.0)),
+                            float(stored_timestamp),
+                        )
+                    else:
+                        updated_timestamps[stored_key] = stored_timestamp
+
                 updated_timestamps[nonce_key] = float(timestamp)
                 updated_records = {
                     "nonces": sorted(updated_timestamps),
                     "timestamps": updated_timestamps,
                 }
-                if pruned_before:
-                    updated_records["pruned_before"] = pruned_before
+                if updated_watermarks:
+                    updated_records["per_node_pruned_before"] = updated_watermarks
                 for field in ("accept_after", "recovery_quarantine"):
                     if field in state_records:
                         updated_records[field] = state_records[field]
