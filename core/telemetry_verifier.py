@@ -1,5 +1,6 @@
 import time
 import math
+import hashlib
 import json
 import os
 import threading
@@ -12,6 +13,7 @@ class ReplayProtectedHeartbeatVerifier:
     def __init__(self, node_key_registry: dict, state_file_path: str, ledger_writer=None, max_drift_seconds: float = 30.0, cache_size: int = 1000):
         self.node_key_registry = {k: v for k, v in node_key_registry.items()}
         self.state_file_path = os.fspath(state_file_path)
+        self.store_id = hashlib.sha256(os.path.realpath(self.state_file_path).encode('utf-8')).hexdigest()
         self.ledger_writer = ledger_writer
         self.max_drift_seconds = max_drift_seconds
         self.cache_size = cache_size
@@ -40,7 +42,7 @@ class ReplayProtectedHeartbeatVerifier:
                 generation, _ = manager.load_and_verify()
                 if generation != 0:
                     raise ValueError("Replay store already exists; refusing to reinitialise")
-                records = {"nonces": [], "timestamps": {}}
+                records = {"nonces": [], "timestamps": {}, "store_id": hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest()}
                 if recovery:
                     if (not isinstance(max_drift_seconds, (int, float))
                             or not math.isfinite(max_drift_seconds)
@@ -86,6 +88,8 @@ class ReplayProtectedHeartbeatVerifier:
                 generation, state_records = manager.load_and_verify()
                 self._require_store(generation)
                 self._require_recovery_quarantine(state_records)
+                if state_records.get("store_id") != self.store_id:
+                    raise ValueError("Integrity failure: telemetry store identity does not match this path")
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
         timestamps = state_records.get("timestamps", {})
@@ -107,8 +111,7 @@ class ReplayProtectedHeartbeatVerifier:
             timestamp = timestamps[key]
             if not isinstance(timestamp, (int, float)) or not math.isfinite(timestamp):
                 raise ValueError("Integrity failure: invalid telemetry nonce timestamp")
-            if abs(time.time() - timestamp) <= self.max_drift_seconds:
-                loaded[(decoded[0], decoded[1])] = float(timestamp)
+            loaded[(decoded[0], decoded[1])] = float(timestamp)
 
         # The envelope is the sole persistence authority. A fresh store starts empty.
         self.seen_nonces = loaded
@@ -126,6 +129,10 @@ class ReplayProtectedHeartbeatVerifier:
                 generation, state_records = manager.load_and_verify()
                 self._require_store(generation)
                 self._require_recovery_quarantine(state_records)
+                if state_records.get("store_id") != self.store_id:
+                    raise ValueError("Integrity failure: telemetry store identity does not match this path")
+                if generation < self._state_generation:
+                    raise ValueError("Integrity failure: running verifier detected replay-store generation rollback")
                 current_timestamps = state_records.get("timestamps", {})
                 current_nonces = state_records.get("nonces", [])
                 if not isinstance(current_timestamps, dict) or not isinstance(current_nonces, list):
@@ -135,46 +142,16 @@ class ReplayProtectedHeartbeatVerifier:
                 if nonce_key in current_timestamps or nonce_key in current_nonces:
                     return False
 
-                cutoff = time.time() - self.max_drift_seconds
-                per_node_pruned_before = state_records.get("per_node_pruned_before", {})
-                if not isinstance(per_node_pruned_before, dict):
-                    raise ValueError("Integrity failure: invalid per-node pruning watermark schema")
-                for stored_node, watermark in per_node_pruned_before.items():
-                    if (not isinstance(stored_node, str)
-                            or not isinstance(watermark, (int, float))
-                            or not math.isfinite(watermark)):
-                        raise ValueError("Integrity failure: invalid per-node pruning watermark")
-                if timestamp <= float(per_node_pruned_before.get(node_id, 0.0)):
-                    return False
-
-                updated_timestamps = {}
-                updated_watermarks = dict(per_node_pruned_before)
-                for stored_key, stored_timestamp in current_timestamps.items():
-                    if not isinstance(stored_timestamp, (int, float)) or not math.isfinite(stored_timestamp):
-                        raise ValueError("Integrity failure: invalid stored nonce timestamp")
-                    try:
-                        identity = json.loads(stored_key)
-                    except (TypeError, json.JSONDecodeError) as exc:
-                        raise ValueError("Integrity failure: malformed stored nonce identity") from exc
-                    if (not isinstance(identity, list) or len(identity) != 2
-                            or not all(isinstance(part, str) for part in identity)):
-                        raise ValueError("Integrity failure: malformed stored nonce identity")
-                    stored_node = identity[0]
-                    if stored_timestamp < cutoff:
-                        updated_watermarks[stored_node] = max(
-                            float(updated_watermarks.get(stored_node, 0.0)),
-                            float(stored_timestamp),
-                        )
-                    else:
-                        updated_timestamps[stored_key] = stored_timestamp
-
+                # Retain nonce history instead of pruning by wall-clock time. A
+                # sender/verifier clock jump followed by correction must not
+                # erase replay history or create a catch-up denial window.
+                updated_timestamps = dict(current_timestamps)
                 updated_timestamps[nonce_key] = float(timestamp)
                 updated_records = {
+                    "store_id": self.store_id,
                     "nonces": sorted(updated_timestamps),
                     "timestamps": updated_timestamps,
                 }
-                if updated_watermarks:
-                    updated_records["per_node_pruned_before"] = updated_watermarks
                 for field in ("accept_after", "recovery_quarantine"):
                     if field in state_records:
                         updated_records[field] = state_records[field]
@@ -245,10 +222,6 @@ class ReplayProtectedHeartbeatVerifier:
             if nonce_key in self.seen_nonces:
                 return False
 
-            self._purge_expired_nonces(now)
-
-            if len(self.seen_nonces) >= self.cache_size:
-                return False
 
             try:
                 canonical_data = self._canonical_bytes(packet)
@@ -267,7 +240,3 @@ class ReplayProtectedHeartbeatVerifier:
             self.seen_nonces[nonce_key] = timestamp
             return True
 
-    def _purge_expired_nonces(self, current_time: float):
-        expired = [k for k, t in self.seen_nonces.items() if current_time - t > self.max_drift_seconds]
-        for k in expired:
-            del self.seen_nonces[k]
