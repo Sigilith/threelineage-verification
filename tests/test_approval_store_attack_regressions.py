@@ -1,3 +1,4 @@
+import hashlib
 import json
 import sqlite3
 import time
@@ -120,7 +121,9 @@ def test_legacy_sidecar_requires_explicit_verified_migration(tmp_path):
     }), encoding="utf-8")
     with pytest.raises(sqlite3.IntegrityError, match="Legacy approval sidecar"):
         SQLiteReplayStore(path)
-    migrated = SQLiteReplayStore.migrate_legacy_store(path)
+    migrated = SQLiteReplayStore.migrate_legacy_store(
+        path, expected_db_sha256=hashlib.sha256(path.read_bytes()).hexdigest()
+    )
     assert migrated.consume("key", "legacy-nonce", "legacy-digest") is False
     assert json.loads(manager.sidecar_path.read_text())["version"] == 2
 
