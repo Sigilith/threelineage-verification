@@ -39,9 +39,9 @@ class SQLiteReplayStore:
                     "Persistence integrity check failed: authentication sidecar missing"
                 )
             with contextlib.closing(self._connect()) as db:
-                self._validate_schema(db)
-                rows = self._get_all_rows(db)
                 try:
+                    self._validate_schema(db)
+                    rows = self._get_all_rows(db)
                     self.sidecar.load_and_verify(rows)
                 except Exception as exc:
                     raise sqlite3.IntegrityError(
