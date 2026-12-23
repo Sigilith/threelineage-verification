@@ -22,6 +22,14 @@
 - SQLite read errors are surfaced rather than converted into empty state;
 - integrity failures reject state loading/consumption rather than silently healing it.
 
+## Telemetry replay store lifecycle
+
+- Provision a new store explicitly with `ReplayProtectedHeartbeatVerifier.initialise_store(path)`; never create one automatically at process startup.
+- A missing store fails closed. Replacing a lost store requires explicit recovery provisioning with `recovery=True` and the previous `max_drift_seconds`; the authenticated `accept_after` deadline prevents acceptance until that quarantine expires.
+- The recovery deadline uses the host wall clock. Its guarantee therefore assumes the host clock is trustworthy; clock rollback extends quarantine, while an unauthorised forward clock step could shorten it. This is not an independent trusted-time anchor.
+- Expired nonces are pruned. The authenticated `pruned_before` watermark prevents older timestamps from becoming eligible again under a wider drift window.
+- The local state envelope and adjacent generation marker remain on the same host. Their deletion together cannot be detected without an external witness or monotonic trust anchor; the recovery quarantine limits immediate replay exposure but does not recreate lost replay history.
+
 ## Explicit architectural boundaries
 
 ### SQLite / sidecar crash-consistency window
