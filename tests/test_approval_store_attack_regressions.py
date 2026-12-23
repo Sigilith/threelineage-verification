@@ -69,20 +69,34 @@ def test_transaction_digest_tampering_fails_closed(tmp_path):
 
 def test_duplicate_identity_checked_in_code_even_without_constraint(tmp_path):
     path = tmp_path / "duplicate.sqlite"
-    store = provision(path)
-    assert store.consume("key", "nonce", "digest") is True
     with sqlite3.connect(path) as db:
-        db.execute("ALTER TABLE consumed_approvals RENAME TO old_approvals")
         db.execute("""
             CREATE TABLE consumed_approvals (
                 key_id TEXT NOT NULL, nonce TEXT NOT NULL,
                 transaction_digest TEXT NOT NULL, consumed_at REAL NOT NULL
             )
         """)
-        db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
-        db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
-        db.execute("DROP TABLE old_approvals")
-    with pytest.raises(sqlite3.IntegrityError, match="schema or primary key altered"):
+        db.execute("INSERT INTO consumed_approvals VALUES ('key', 'nonce', 'd1', 1.0)")
+        db.execute("INSERT INTO consumed_approvals VALUES ('key', 'nonce', 'd2', 2.0)")
+        with pytest.raises(sqlite3.DatabaseError, match="duplicate approval identity"):
+            SQLiteReplayStore._read_rows(db)
+
+
+def test_legacy_delimiter_collision_merge_is_detected_by_v2(tmp_path):
+    path = tmp_path / "collision.sqlite"
+    store = provision(path)
+    assert store.consume("a", "b:c", "digest-one") is True
+    assert store.consume("a:b", "c", "digest-two") is True
+
+    # The old nonce-only concatenation hashes both rows as the same byte string
+    # as this single merged row. V2 authenticates the structured full rows.
+    with sqlite3.connect(path) as db:
+        db.execute("DELETE FROM consumed_approvals")
+        db.execute(
+            "INSERT INTO consumed_approvals VALUES (?, ?, ?, ?)",
+            ("a", "b:ca:b:c", "forged-digest", time.time()),
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="state hash mismatch"):
         SQLiteReplayStore(path)
 
 
