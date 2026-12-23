@@ -180,3 +180,35 @@ def test_deleting_database_and_sidecar_but_leaving_writer_marker_blocks_reprovis
     assert Path(str(path) + ".writer.lock").exists()
     with pytest.raises(sqlite3.IntegrityError, match="already exists"):
         SQLiteReplayStore.initialize_store(path)
+
+
+def test_valid_database_and_sidecar_copy_to_another_path_is_rejected(tmp_path):
+    source = tmp_path / "source.sqlite"
+    destination = tmp_path / "destination.sqlite"
+    source_store = provision(source)
+    assert source_store.consume("key", "source-nonce", "digest") is True
+    destination.write_bytes(source.read_bytes())
+    Path(str(destination) + ".auth.json").write_bytes(
+        Path(str(source) + ".auth.json").read_bytes()
+    )
+    with pytest.raises(sqlite3.IntegrityError, match="store identity"):
+        SQLiteReplayStore(destination)
+
+
+def test_running_approval_store_detects_restored_older_valid_pair(tmp_path):
+    import shutil
+
+    path = tmp_path / "rollback.sqlite"
+    store = provision(path)
+    assert store.consume("key", "first", "digest-1") is True
+    db_backup = tmp_path / "approval.snapshot"
+    sidecar_backup = tmp_path / "approval.auth.snapshot"
+    shutil.copy2(path, db_backup)
+    shutil.copy2(str(path) + ".auth.json", sidecar_backup)
+
+    assert store.consume("key", "second", "digest-2") is True
+    shutil.copy2(db_backup, path)
+    shutil.copy2(sidecar_backup, str(path) + ".auth.json")
+
+    with pytest.raises(sqlite3.IntegrityError, match="counter rollback"):
+        store.consume("key", "third", "digest-3")
