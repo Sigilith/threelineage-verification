@@ -23,6 +23,8 @@ def packet(nonce):
 
 
 def verifier(path):
+    if not path.exists() and not path.with_name(path.name + ".lock").exists():
+        ReplayProtectedHeartbeatVerifier.initialise_store(path)
     return ReplayProtectedHeartbeatVerifier(
         node_key_registry={"node-test": AcceptingPublicKey()},
         state_file_path=str(path),
@@ -36,7 +38,7 @@ def test_telemetry_state_persists_through_authenticated_envelope(tmp_path):
     assert first.verify_and_accept(packet("nonce-a")) is True
 
     generation, records = VerifierAuthManager(state_path).load_and_verify()
-    assert generation == 1
+    assert generation == 2
     assert len(records["nonces"]) == 1
 
     restarted = verifier(state_path)
@@ -63,5 +65,5 @@ def test_telemetry_generation_increments_for_each_acceptance(tmp_path):
     assert instance.verify_and_accept(packet("nonce-a")) is True
     assert instance.verify_and_accept(packet("nonce-b")) is True
     generation, records = VerifierAuthManager(state_path).load_and_verify()
-    assert generation == 2
+    assert generation == 3
     assert len(records["nonces"]) == 2
