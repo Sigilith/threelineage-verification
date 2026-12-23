@@ -26,7 +26,7 @@ small{color:#9eacc0}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <script>async function tick(){let d=await(await fetch('/events')).json();
 summary.textContent=d.summary;events.innerHTML=d.events.slice().reverse().map(e=>
 '<article><b>'+e.agent+'</b> · '+e.provider+' · '+e.verdict+'<br><small>'+e.authority+
-' / '+e.guardian+'</small><pre>'+JSON.stringify(e.proposal)+'</pre><small>'+e.reason+
+' / '+e.guardian+'</small><pre>'+JSON.stringify(e.proposal)+'</pre><small>'+e.evidence_quality+' · synthetic state '+e.synthetic_state+' · '+e.reason+
 '</small></article>').join('')}tick();setInterval(tick,1000)</script>"""
 
 def request_json(url,headers,body):
@@ -132,7 +132,7 @@ def run(a):
                       "authority":"VERIFIED" if authority else "REJECTED",
                       "verdict":env.verdict.value,
                       "guardian":"ACCEPTED_SIMULATION_ONLY" if accepted else "DENIED",
-                      "reason":str(reason),"ledger_head":ledger.head_hash}
+                      "reason":str(reason),"synthetic_state":states[asset],"evidence_quality":"DEGRADED" if is_degraded else "NORMAL","ledger_head":ledger.head_hash}
                 except Exception as exc:
                     event={"agent":aid,"provider":provider,"model":model,"proposal":{},
                       "authority":"NOT_ESTABLISHED","verdict":"FAIL_CLOSED","guardian":"DENIED",
