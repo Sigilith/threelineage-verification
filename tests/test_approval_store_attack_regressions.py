@@ -1,0 +1,132 @@
+import json
+import sqlite3
+import time
+from pathlib import Path
+
+import pytest
+
+from core.auth_sidecar import (
+    AuthSidecarManager, compute_hmac, compute_legacy_state_hash,
+)
+from core.transaction_authorization import SQLiteReplayStore
+
+
+def provision(path):
+    return SQLiteReplayStore.initialize_store(path)
+
+
+def test_database_deletion_with_sidecar_fails_closed(tmp_path):
+    path = tmp_path / "approval.sqlite"
+    store = provision(path)
+    assert store.consume("key", "used-nonce", "digest") is True
+    path.unlink()
+    with pytest.raises(sqlite3.IntegrityError, match="database missing"):
+        SQLiteReplayStore(path)
+    with pytest.raises(sqlite3.IntegrityError, match="already exists"):
+        SQLiteReplayStore.initialize_store(path)
+
+
+def test_rebuilt_table_without_primary_key_fails_closed(tmp_path):
+    path = tmp_path / "schema.sqlite"
+    store = provision(path)
+    assert store.consume("key", "used-nonce", "digest") is True
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE consumed_approvals RENAME TO old_approvals")
+        db.execute("""
+            CREATE TABLE consumed_approvals (
+                key_id TEXT NOT NULL, nonce TEXT NOT NULL,
+                transaction_digest TEXT NOT NULL, consumed_at REAL NOT NULL
+            )
+        """)
+        db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
+        db.execute("DROP TABLE old_approvals")
+    with pytest.raises(sqlite3.IntegrityError, match="schema or primary key altered"):
+        SQLiteReplayStore(path)
+
+
+def test_delete_trigger_fails_closed_before_consumption(tmp_path):
+    path = tmp_path / "trigger.sqlite"
+    store = provision(path)
+    with sqlite3.connect(path) as db:
+        db.execute("""
+            CREATE TRIGGER erase_after_insert AFTER INSERT ON consumed_approvals
+            BEGIN DELETE FROM consumed_approvals; END
+        """)
+    with pytest.raises(sqlite3.IntegrityError, match="unexpected triggers"):
+        store.consume("key", "nonce", "digest")
+
+
+def test_transaction_digest_tampering_fails_closed(tmp_path):
+    path = tmp_path / "digest.sqlite"
+    store = provision(path)
+    assert store.consume("key", "nonce", "original-digest") is True
+    with sqlite3.connect(path) as db:
+        db.execute("UPDATE consumed_approvals SET transaction_digest='forged-digest'")
+    with pytest.raises(sqlite3.IntegrityError, match="state hash mismatch"):
+        SQLiteReplayStore(path)
+
+
+def test_duplicate_identity_checked_in_code_even_without_constraint(tmp_path):
+    path = tmp_path / "duplicate.sqlite"
+    store = provision(path)
+    assert store.consume("key", "nonce", "digest") is True
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE consumed_approvals RENAME TO old_approvals")
+        db.execute("""
+            CREATE TABLE consumed_approvals (
+                key_id TEXT NOT NULL, nonce TEXT NOT NULL,
+                transaction_digest TEXT NOT NULL, consumed_at REAL NOT NULL
+            )
+        """)
+        db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
+        db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
+        db.execute("DROP TABLE old_approvals")
+    with pytest.raises(sqlite3.IntegrityError, match="schema or primary key altered"):
+        SQLiteReplayStore(path)
+
+
+def test_v2_hash_is_unambiguous_and_covers_all_columns():
+    left = [{
+        "key_id": "a", "nonce": "b:c", "transaction_digest": "d", "consumed_at": 1.0
+    }]
+    right = [{
+        "key_id": "a:b", "nonce": "c", "transaction_digest": "d", "consumed_at": 1.0
+    }]
+    from core.auth_sidecar import compute_state_hash
+    assert compute_state_hash(left) != compute_state_hash(right)
+    changed_digest = [dict(left[0], transaction_digest="changed")]
+    assert compute_state_hash(left) != compute_state_hash(changed_digest)
+
+
+def test_legacy_sidecar_requires_explicit_verified_migration(tmp_path):
+    path = tmp_path / "legacy.sqlite"
+    store = provision(path)
+    assert store.consume("key", "legacy-nonce", "legacy-digest") is True
+    rows = [{
+        "key_id": "key", "nonce": "legacy-nonce",
+        "transaction_digest": "legacy-digest", "consumed_at": 1.0,
+    }]
+    with sqlite3.connect(path) as db:
+        actual = db.execute(
+            "SELECT key_id, nonce, transaction_digest, consumed_at FROM consumed_approvals"
+        ).fetchone()
+    rows[0]["consumed_at"] = float(actual[3])
+    manager = AuthSidecarManager(str(path))
+    legacy_hash = compute_legacy_state_hash(["key:legacy-nonce"])
+    signature = compute_hmac(1, 1, legacy_hash, manager.secret)
+    manager.sidecar_path.write_text(json.dumps({
+        "version": 1, "monotonic_counter": 1,
+        "state_hash": legacy_hash, "hmac_signature": signature,
+    }), encoding="utf-8")
+    with pytest.raises(sqlite3.IntegrityError, match="Legacy approval sidecar"):
+        SQLiteReplayStore(path)
+    migrated = SQLiteReplayStore.migrate_legacy_store(path)
+    assert migrated.consume("key", "legacy-nonce", "legacy-digest") is False
+    assert json.loads(manager.sidecar_path.read_text())["version"] == 2
+
+
+def test_provisioning_refuses_existing_partial_state(tmp_path):
+    path = tmp_path / "partial.sqlite"
+    Path(str(path) + ".auth.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(sqlite3.IntegrityError, match="Refusing to initialise"):
+        SQLiteReplayStore.initialize_store(path)
