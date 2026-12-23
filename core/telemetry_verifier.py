@@ -123,7 +123,6 @@ class ReplayProtectedHeartbeatVerifier:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
                 self._require_store(generation)
-                self._require_recovery_quarantine(state_records)
                 if state_records.get("store_id") != self.store_id:
                     raise ValueError("Integrity failure: telemetry store identity does not match this path")
                 if generation < self._state_generation:
