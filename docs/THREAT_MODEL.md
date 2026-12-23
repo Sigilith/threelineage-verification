@@ -20,15 +20,19 @@
 - telemetry verifier loads and commits exclusively through `VerifierAuthManager`;
 - missing/invalid runtime secrets raise `ValueError`; no source-code fallback credentials;
 - SQLite read errors are surfaced rather than converted into empty state;
+- approval-store sidecars authenticate canonical, length-unambiguous full rows (key ID, nonce, transaction digest and consumed timestamp), not concatenated nonce strings;
+- approval-store startup validates the exact required table schema, primary key, duplicate identities and absence of triggers; duplicate consumption is checked in application code inside the write transaction;
+- a missing approval database or sidecar fails closed; provisioning is explicit and never doubles as recovery;
+- legacy v1 approval sidecars require an explicit, HMAC-verified one-off migration; no sidecar is regenerated from unauthenticated database contents;
 - integrity failures reject state loading/consumption rather than silently healing it.
 
 ## Telemetry replay store lifecycle
 
-- Provision a new store explicitly with `ReplayProtectedHeartbeatVerifier.initialise_store(path)`; never create one automatically at process startup.
-- A missing store fails closed. Replacing a lost store requires explicit recovery provisioning with `recovery=True` and the previous `max_drift_seconds`; the authenticated `accept_after` deadline prevents acceptance until that quarantine expires.
-- The recovery deadline uses the host wall clock. Its guarantee therefore assumes the host clock is trustworthy; clock rollback extends quarantine, while an unauthorised forward clock step could shorten it. This is not an independent trusted-time anchor.
-- Expired nonces are pruned. Authenticated per-node `per_node_pruned_before` watermarks prevent older timestamps from becoming eligible again under a wider drift window without allowing one node's timestamp history to suppress another node's valid delayed telemetry.
-- The local state envelope and adjacent generation marker remain on the same host. Their deletion together cannot be detected without an external witness or monotonic trust anchor; the recovery quarantine limits immediate replay exposure but does not recreate lost replay history.
+- Provision a new store explicitly with `ReplayProtectedHeartbeatVerifier.initialise_store(path)`; a missing store fails closed.
+- Automated replacement of lost replay history is disabled. A wall-clock quarantine is not a security boundary: a forward clock step can expire it early, and a later clock correction can create inconsistent freshness behaviour. Recovery requires restoring a trusted checkpoint or completing a separately authorised identity/key rollover.
+- Nonce history is retained rather than pruned by wall-clock timestamps. This avoids replay-history loss and catch-up denial windows after sender/verifier clock jumps. The trade-off is unbounded persistence growth; capacity planning and controlled archival must preserve the replay index.
+- Each telemetry store authenticates a path-derived store identity. Copying a valid state/anchor pair to a different store path is rejected. A running verifier also pins its highest observed generation in memory and rejects a lower restored generation.
+- A path-derived identity and in-memory generation check do not detect paired rollback after a full process restart if both local files are restored together. That requires a remote witness, hardware monotonic counter or other independently protected checkpoint.
 
 ## Explicit architectural boundaries
 
