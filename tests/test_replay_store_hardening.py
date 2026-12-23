@@ -71,70 +71,90 @@ def test_existing_store_is_not_reinitialised(store):
         Verifier.initialise_store(store)
 
 
-def test_recovery_quarantine_blocks_acceptance_until_deadline(tmp_path):
+def test_automated_recovery_is_refused_without_trusted_checkpoint(tmp_path):
     path = tmp_path / "recovered.state"
-    Verifier.initialise_store(path, recovery=True, max_drift_seconds=0.25)
-    with pytest.raises(ValueError, match="Recovery quarantine active"):
-        build(path).verify_and_accept(packet("too-early"))
-    time.sleep(0.30)
-    assert build(path).verify_and_accept(packet("after-quarantine")) is True
+    with pytest.raises(ValueError, match="Automated replay-store recovery is disabled"):
+        Verifier.initialise_store(path, recovery=True, max_drift_seconds=0.25)
 
 
-def test_recovery_quarantine_survives_restart(tmp_path):
+def test_recovery_refusal_does_not_create_replacement_store(tmp_path):
     path = tmp_path / "recovered.state"
-    Verifier.initialise_store(path, recovery=True, max_drift_seconds=0.25)
-    with pytest.raises(ValueError, match="Recovery quarantine active"):
-        build(path)
-    time.sleep(0.30)
-    assert build(path).verify_and_accept(packet("after-restart")) is True
+    with pytest.raises(ValueError, match="Automated replay-store recovery is disabled"):
+        Verifier.initialise_store(path, recovery=True, max_drift_seconds=0.25)
+    assert not path.exists()
+    assert not path.with_name(path.name + ".lock").exists()
 
 
-def test_expired_nonces_are_pruned_and_watermark_is_authenticated(store):
+def test_nonce_history_is_not_pruned_by_wall_clock(store):
     short = build(store, drift=0.2)
     old = packet("old")
     assert short.verify_and_accept(old) is True
     time.sleep(0.3)
     assert short.verify_and_accept(packet("new")) is True
     _, records = VerifierAuthManager(store).load_and_verify()
-    assert len(records["nonces"]) == 1
-    assert records["per_node_pruned_before"]["n"] == old["timestamp"]
+    assert len(records["nonces"]) == 2
+    assert "per_node_pruned_before" not in records
     assert build(store, drift=3600).verify_and_accept(old) is False
 
 
-def test_tampering_with_watermark_fails_closed(store):
-    short = build(store, drift=0.2)
-    assert short.verify_and_accept(packet("old")) is True
-    time.sleep(0.3)
-    assert short.verify_and_accept(packet("new")) is True
+def test_tampering_with_store_identity_fails_closed(store):
+    assert build(store).verify_and_accept(packet("identity")) is True
     envelope = json.loads(store.read_text(encoding="utf-8"))
-    envelope["state_records"]["per_node_pruned_before"]["n"] = 0.0
+    envelope["state_records"]["store_id"] = "0" * 64
     store.write_text(json.dumps(envelope), encoding="utf-8")
     with pytest.raises(ValueError, match="State hash mismatch"):
         build(store)
 
 
 
-def test_pruning_watermark_is_scoped_to_its_node(store):
-    short = Verifier(
-        {"n": AcceptingPublicKey(), "other": AcceptingPublicKey()},
-        str(store),
-        max_drift_seconds=0.2,
-    )
-    old = packet("old")
-    assert short.verify_and_accept(old) is True
-    time.sleep(0.3)
-    assert short.verify_and_accept(packet("new")) is True
 
-    # A different node may legitimately report a timestamp older than node n's
-    # pruning watermark, provided it is fresh within that node's own drift window.
-    other = Verifier(
-        {"n": AcceptingPublicKey(), "other": AcceptingPublicKey()},
-        str(store),
-        max_drift_seconds=3600,
-    )
-    other_packet = packet(
-        "other-node-delayed",
-        node_id="other",
-        timestamp=old["timestamp"] - 0.05,
-    )
-    assert other.verify_and_accept(other_packet) is True
+def test_forward_then_backward_clock_correction_preserves_replay_history(store, monkeypatch):
+    import core.telemetry_verifier as telemetry
+
+    clock = {"now": 1_000.0}
+    monkeypatch.setattr(telemetry.time, "time", lambda: clock["now"])
+    instance = Verifier({"n": AcceptingPublicKey()}, str(store), max_drift_seconds=10.0)
+
+    first = packet("first", timestamp=1_000.0)
+    assert instance.verify_and_accept(first) is True
+
+    clock["now"] = 10_000.0
+    assert instance.verify_and_accept(packet("during-forward-jump", timestamp=10_000.0)) is True
+
+    clock["now"] = 1_000.0
+    assert instance.verify_and_accept(packet("after-correction", timestamp=1_000.0)) is True
+    assert instance.verify_and_accept(first) is False
+
+
+def test_copying_another_store_into_this_path_is_rejected(tmp_path):
+    import shutil
+
+    source = tmp_path / "source.state"
+    destination = tmp_path / "destination.state"
+    Verifier.initialise_store(source)
+    Verifier.initialise_store(destination)
+    assert build(source).verify_and_accept(packet("source-only")) is True
+
+    shutil.copy2(source, destination)
+    shutil.copy2(source.with_name(source.name + ".lock"),
+                 destination.with_name(destination.name + ".lock"))
+    with pytest.raises(ValueError, match="store identity does not match"):
+        build(destination)
+
+
+def test_running_verifier_detects_older_valid_snapshot_restore(store):
+    import shutil
+
+    instance = build(store)
+    assert instance.verify_and_accept(packet("first")) is True
+    state_backup = store.with_name("state.snapshot")
+    anchor_backup = store.with_name("anchor.snapshot")
+    shutil.copy2(store, state_backup)
+    shutil.copy2(store.with_name(store.name + ".lock"), anchor_backup)
+
+    assert instance.verify_and_accept(packet("second")) is True
+    shutil.copy2(state_backup, store)
+    shutil.copy2(anchor_backup, store.with_name(store.name + ".lock"))
+
+    with pytest.raises(ValueError, match="generation rollback"):
+        instance.verify_and_accept(packet("third"))
