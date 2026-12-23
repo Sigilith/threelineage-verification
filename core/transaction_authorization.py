@@ -86,6 +86,8 @@ class SQLiteReplayStore:
         path = str(path)
         if not isinstance(expected_db_sha256, str) or len(expected_db_sha256) != 64:
             raise ValueError("Migration requires an independently verified database SHA-256")
+        if Path(path + "-wal").exists() or Path(path + "-shm").exists():
+            raise sqlite3.IntegrityError("Legacy migration requires an offline checkpointed database without WAL/SHM files")
         manager = AuthSidecarManager(path)
         if not Path(path).is_file() or not manager.exists():
             raise sqlite3.IntegrityError("Legacy migration requires both database and sidecar")
