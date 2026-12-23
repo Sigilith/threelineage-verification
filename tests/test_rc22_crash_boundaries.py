@@ -11,7 +11,7 @@ from core.verifier_auth import VerifierAuthManager
 
 def test_sqlite_commit_before_sidecar_failure_is_detected(tmp_path, monkeypatch):
     db_path = tmp_path / "replay.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     def fail_sidecar_commit(self, new_counter, current_nonces):
         raise OSError("simulated interruption before sidecar replacement")
