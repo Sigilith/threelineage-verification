@@ -44,7 +44,7 @@ class ReplayProtectedHeartbeatVerifier:
         if any(Path(candidate).exists() for candidate in (
             path, path + ".lock", path + ".writer.lock"
         )):
-            raise ValueError("Replay store components already exist; refusing to reinitialise")
+            raise ValueError("Replay store already exists; refusing to reinitialise")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
