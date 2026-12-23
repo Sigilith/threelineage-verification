@@ -20,9 +20,9 @@
 - telemetry verifier loads and commits exclusively through `VerifierAuthManager`;
 - missing/invalid runtime secrets raise `ValueError`; no source-code fallback credentials;
 - SQLite read errors are surfaced rather than converted into empty state;
-- approval-store sidecars authenticate canonical, length-unambiguous full rows (key ID, nonce, transaction digest and consumed timestamp), not concatenated nonce strings;
+- approval-store sidecars authenticate canonical, length-unambiguous full rows (key ID, nonce, transaction digest and consumed timestamp), not concatenated nonce strings; v2 sidecars are also bound to the canonical database path;
 - approval-store startup validates the exact required table schema, primary key, duplicate identities and absence of triggers; duplicate consumption is checked in application code inside the write transaction;
-- a missing approval database or sidecar fails closed; provisioning is explicit and never doubles as recovery;
+- a missing approval database or sidecar fails closed; provisioning is explicit, refuses pre-existing writer markers and never doubles as recovery; a running instance pins the highest sidecar counter it has observed;
 - legacy v1 approval sidecars require an explicit one-off migration, a valid legacy HMAC and a database SHA-256 obtained independently from a trusted offline checkpoint; the legacy hash's delimiter ambiguity means the sidecar alone is insufficient to authorise migration;
 - integrity failures reject state loading/consumption rather than silently healing it.
 
@@ -32,7 +32,7 @@
 - Automated replacement of lost replay history is disabled. A wall-clock quarantine is not a security boundary: a forward clock step can expire it early, and a later clock correction can create inconsistent freshness behaviour. Recovery requires restoring a trusted checkpoint or completing a separately authorised identity/key rollover.
 - Nonce history is retained rather than pruned by wall-clock timestamps. This avoids replay-history loss and catch-up denial windows after sender/verifier clock jumps. The trade-off is unbounded persistence growth; capacity planning and controlled archival must preserve the replay index.
 - Each telemetry store authenticates a path-derived store identity. Copying a valid state/anchor pair to a different store path is rejected. A running verifier also pins its highest observed generation in memory and rejects a lower restored generation.
-- A path-derived identity and in-memory generation check do not detect paired rollback after a full process restart if both local files are restored together. That requires a remote witness, hardware monotonic counter or other independently protected checkpoint.
+- A path-derived identity and in-memory generation/counter checks do not detect paired rollback after a full process restart if both local files are restored together. That requires a remote witness, hardware monotonic counter or other independently protected checkpoint. Deleting every local component, including the writer marker, is likewise undetectable without such an external anchor.
 
 ## Explicit architectural boundaries
 
