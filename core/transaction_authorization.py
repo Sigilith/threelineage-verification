@@ -45,7 +45,7 @@ class SQLiteReplayStore:
                 try:
                     self._validate_schema(db)
                     rows = self._get_all_rows(db)
-                    self.sidecar.load_and_verify(rows)
+                    self._counter = self.sidecar.load_and_verify(rows)
                 except Exception as exc:
                     raise sqlite3.IntegrityError(
                         f"Persistence integrity check failed: {exc}"
@@ -205,6 +205,11 @@ class SQLiteReplayStore:
                 self._validate_schema(db)
                 rows = self._get_all_rows(db)
                 counter = self.sidecar.load_and_verify(rows)
+                if counter < self._counter:
+                    raise sqlite3.IntegrityError(
+                        "Persistence integrity failure: running approval store detected counter rollback"
+                    )
+                self._counter = counter
                 # Explicit duplicate check is mandatory; never rely only on SQLite PKs.
                 if any(r["key_id"] == key_id and r["nonce"] == nonce for r in rows):
                     db.execute("ROLLBACK")
@@ -228,6 +233,7 @@ class SQLiteReplayStore:
                 raise
             # If sidecar publication fails after DB commit, remain fail-closed.
             self.sidecar.commit(counter + 1, updated_rows)
+            self._counter = counter + 1
             return True
 
     @staticmethod
