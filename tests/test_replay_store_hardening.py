@@ -97,7 +97,7 @@ def test_expired_nonces_are_pruned_and_watermark_is_authenticated(store):
     assert short.verify_and_accept(packet("new")) is True
     _, records = VerifierAuthManager(store).load_and_verify()
     assert len(records["nonces"]) == 1
-    assert records["pruned_before"] == old["timestamp"]
+    assert records["per_node_pruned_before"]["n"] == old["timestamp"]
     assert build(store, drift=3600).verify_and_accept(old) is False
 
 
@@ -107,7 +107,34 @@ def test_tampering_with_watermark_fails_closed(store):
     time.sleep(0.3)
     assert short.verify_and_accept(packet("new")) is True
     envelope = json.loads(store.read_text(encoding="utf-8"))
-    envelope["state_records"]["pruned_before"] = 0.0
+    envelope["state_records"]["per_node_pruned_before"]["n"] = 0.0
     store.write_text(json.dumps(envelope), encoding="utf-8")
     with pytest.raises(ValueError, match="State hash mismatch"):
         build(store)
+
+
+
+def test_pruning_watermark_is_scoped_to_its_node(store):
+    short = Verifier(
+        {"n": AcceptingPublicKey(), "other": AcceptingPublicKey()},
+        str(store),
+        max_drift_seconds=0.2,
+    )
+    old = packet("old")
+    assert short.verify_and_accept(old) is True
+    time.sleep(0.3)
+    assert short.verify_and_accept(packet("new")) is True
+
+    # A different node may legitimately report a timestamp older than node n's
+    # pruning watermark, provided it is fresh within that node's own drift window.
+    other = Verifier(
+        {"n": AcceptingPublicKey(), "other": AcceptingPublicKey()},
+        str(store),
+        max_drift_seconds=3600,
+    )
+    other_packet = packet(
+        "other-node-delayed",
+        node_id="other",
+        timestamp=old["timestamp"] - 0.05,
+    )
+    assert other.verify_and_accept(other_packet) is True
