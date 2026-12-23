@@ -28,6 +28,11 @@ def compute_state_hash(state_records: Dict[str, Any]) -> str:
         "nonces": sorted(str(n) for n in state_records.get("nonces", [])),
         "timestamps": {str(k): float(v) for k, v in sorted(state_records.get("timestamps", {}).items())}
     }
+    # Optional lifecycle fields are authenticated when present; legacy envelopes
+    # retain their original canonical representation.
+    for field in ("pruned_before", "accept_after", "recovery_quarantine"):
+        if field in state_records:
+            canonical_data[field] = state_records[field]
     encoded = json.dumps(canonical_data, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
