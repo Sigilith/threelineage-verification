@@ -316,6 +316,11 @@
       "size_bytes": 6903
     },
     {
+      "path": "harnesses/critical_care_resilience.py",
+      "sha256": "54ad9f302a5583883a33cb67933e6b365fda13519fb4326504e118cd929724d5",
+      "size_bytes": 16057
+    },
+    {
       "path": "releases/f5c7f94/threelineage-verification-main-f5c7f94.tar.gz",
       "sha256": "4e4369bdf236e8d103ca3134c94fd3e052be07c675fc6f40203706e18e1a8995",
       "size_bytes": 76842
@@ -381,6 +386,11 @@
       "size_bytes": 27
     },
     {
+      "path": "scenarios/critical_care_resilience/README.md",
+      "sha256": "a98b83bd07d434180643a07bb44d2ee7dfa66c37f5fda4d304a336cfcc3a600e",
+      "size_bytes": 3641
+    },
+    {
       "path": "scripts/build_manifest.py",
       "sha256": "ac7ac7eccfc8ee278753d42c3728ffb32cd60a46f89debc71589f9daea135167",
       "size_bytes": 3726
@@ -404,6 +414,11 @@
       "path": "tests/test_autonomy_under_pressure_scenario.py",
       "sha256": "1a7dfcfbff0b90dee6cf16a923075223336f562f571b7524a886b46139e29dc4",
       "size_bytes": 6916
+    },
+    {
+      "path": "tests/test_critical_care_resilience.py",
+      "sha256": "44a2e0e94956c50e6d5ae64ba36a59b355f24ca1a3edc8a95af391f1753c6a5a",
+      "size_bytes": 727
     },
     {
       "path": "tests/test_delegation_chain.py",
