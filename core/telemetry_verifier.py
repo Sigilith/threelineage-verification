@@ -24,6 +24,51 @@ class ReplayProtectedHeartbeatVerifier:
         """Create the authenticated state manager for the telemetry envelope."""
         return VerifierAuthManager(self.state_file_path)
 
+    @classmethod
+    def initialise_store(cls, state_file_path, *, recovery=False, max_drift_seconds=None):
+        """Provision an empty store; recovery requires an enforced quarantine.
+
+        Never call this automatically at process start. When replacing a lost
+        store, pass recovery=True and the former verifier's drift window.
+        """
+        path = os.fspath(state_file_path)
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                manager = VerifierAuthManager(path)
+                generation, _ = manager.load_and_verify()
+                if generation != 0:
+                    raise ValueError("Replay store already exists; refusing to reinitialise")
+                records = {"nonces": [], "timestamps": {}}
+                if recovery:
+                    if (not isinstance(max_drift_seconds, (int, float))
+                            or not math.isfinite(max_drift_seconds)
+                            or max_drift_seconds <= 0):
+                        raise ValueError("Recovery requires a positive max_drift_seconds")
+                    records["accept_after"] = time.time() + float(max_drift_seconds)
+                    records["recovery_quarantine"] = True
+                elif max_drift_seconds is not None:
+                    raise ValueError("max_drift_seconds is only valid for recovery")
+                manager.commit(1, records)
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+    @staticmethod
+    def _require_store(generation: int) -> None:
+        if generation == 0:
+            raise ValueError("Integrity failure: replay store missing; explicit provisioning required")
+
+    @staticmethod
+    def _require_recovery_quarantine(state_records: dict) -> None:
+        accept_after = state_records.get("accept_after")
+        if accept_after is not None:
+            if (not isinstance(accept_after, (int, float))
+                    or not math.isfinite(accept_after)):
+                raise ValueError("Integrity failure: invalid recovery quarantine deadline")
+            if time.time() < accept_after:
+                raise ValueError("Recovery quarantine active; telemetry acceptance is disabled")
+
     @staticmethod
     def _nonce_state_key(node_id: str, nonce: str) -> str:
         # JSON encoding avoids delimiter collisions in attacker-controlled identifiers.
@@ -39,6 +84,8 @@ class ReplayProtectedHeartbeatVerifier:
             try:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
+                self._require_store(generation)
+                self._require_recovery_quarantine(state_records)
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
         timestamps = state_records.get("timestamps", {})
@@ -77,6 +124,8 @@ class ReplayProtectedHeartbeatVerifier:
             try:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
+                self._require_store(generation)
+                self._require_recovery_quarantine(state_records)
                 current_timestamps = state_records.get("timestamps", {})
                 current_nonces = state_records.get("nonces", [])
                 if not isinstance(current_timestamps, dict) or not isinstance(current_nonces, list):
@@ -86,13 +135,26 @@ class ReplayProtectedHeartbeatVerifier:
                 if nonce_key in current_timestamps or nonce_key in current_nonces:
                     return False
 
-                updated_timestamps = dict(current_timestamps)
+                cutoff = time.time() - self.max_drift_seconds
+                pruned_before = float(state_records.get("pruned_before", 0.0))
+                expired = [t for t in current_timestamps.values() if t < cutoff]
+                if expired:
+                    pruned_before = max(pruned_before, *expired)
+                if timestamp <= pruned_before:
+                    return False
+
+                updated_timestamps = {k: t for k, t in current_timestamps.items() if t >= cutoff}
                 updated_timestamps[nonce_key] = float(timestamp)
-                updated_nonces = sorted(set(current_nonces) | {nonce_key})
-                manager.commit(generation + 1, {
-                    "nonces": updated_nonces,
+                updated_records = {
+                    "nonces": sorted(updated_timestamps),
                     "timestamps": updated_timestamps,
-                })
+                }
+                if pruned_before:
+                    updated_records["pruned_before"] = pruned_before
+                for field in ("accept_after", "recovery_quarantine"):
+                    if field in state_records:
+                        updated_records[field] = state_records[field]
+                manager.commit(generation + 1, updated_records)
                 self._state_generation = generation + 1
                 return True
             finally:
@@ -119,6 +181,12 @@ class ReplayProtectedHeartbeatVerifier:
         return json.dumps(payload_subset, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
 
     def verify_and_accept(self, packet: dict) -> bool:
+        try:
+            return self._verify_and_accept(packet)
+        except (OverflowError, RecursionError):
+            return False
+
+    def _verify_and_accept(self, packet: dict) -> bool:
         with self._lock:
             if not isinstance(packet, dict):
                 return False
