@@ -169,3 +169,14 @@ def test_simulated_full_disk_during_sidecar_save_leaves_store_fail_closed(tmp_pa
     with pytest.raises(sqlite3.IntegrityError, match="state hash mismatch"):
         SQLiteReplayStore(path)
     assert Path(str(path) + ".auth.json").exists()
+
+
+def test_deleting_database_and_sidecar_but_leaving_writer_marker_blocks_reprovision(tmp_path):
+    path = tmp_path / "erased.sqlite"
+    store = provision(path)
+    assert store.consume("key", "consumed", "digest") is True
+    Path(str(path) + ".auth.json").unlink()
+    path.unlink()
+    assert Path(str(path) + ".writer.lock").exists()
+    with pytest.raises(sqlite3.IntegrityError, match="already exists"):
+        SQLiteReplayStore.initialize_store(path)
