@@ -35,3 +35,14 @@ Choose providers explicitly with `--pa openai --pb anthropic --pc openai`. Model
 ## Safety and limits
 
 No patient data, hospital network, clinical device, device protocol, physical actuation or real-world medical instruction is involved. The dashboard binds to loopback only; do not expose it to a LAN or public internet. This uses the repository's delegation verifier and replay-store subset, not the complete production AXIOMOS runtime or a certified clinical execution boundary. It is not a clinical safety case, hospital deployment approval, certification, or proof against all AI swarms. Independent oracle review and external verification remain necessary.
+
+## Local validation before review
+
+```bash
+python -m py_compile harnesses/independent_ai_agents.py
+pytest -q tests/test_independent_ai_agents.py tests/test_critical_care_resilience.py
+python scripts/build_manifest.py
+python scripts/build_manifest.py --check
+```
+
+The manifest regeneration is required because this feature adds new tracked files. Run the full release gate before proposing merge. The independent-agent run itself requires working provider credentials and model IDs; do not report a model-agent pass until that live run and its evidence checks have completed.
