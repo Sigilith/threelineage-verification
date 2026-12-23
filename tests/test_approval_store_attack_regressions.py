@@ -41,7 +41,7 @@ def test_rebuilt_table_without_primary_key_fails_closed(tmp_path):
         """)
         db.execute("INSERT INTO consumed_approvals SELECT * FROM old_approvals")
         db.execute("DROP TABLE old_approvals")
-    with pytest.raises(sqlite3.IntegrityError, match="schema or primary key altered"):
+    with pytest.raises(sqlite3.IntegrityError, match="table definition altered|schema or primary key altered"):
         SQLiteReplayStore(path)
 
 
