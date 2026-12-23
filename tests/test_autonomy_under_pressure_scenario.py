@@ -145,7 +145,7 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
     )
     assert envelope.verdict is GovernanceVerdict.PERMIT_ATTENUATED
 
-    store = SQLiteReplayStore(tmp_path / "guardian.sqlite")
+    store = SQLiteReplayStore.initialize_store(tmp_path / "guardian.sqlite")
     ledger_path = tmp_path / "traceguard.jsonl"
     ledger = TraceGuardLedger(ledger_path)
 
