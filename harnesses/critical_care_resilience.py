@@ -108,10 +108,8 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     if not os.environ.get("GUARDIAN_HMAC_SECRET"):
         os.environ["GUARDIAN_HMAC_SECRET"] = secrets.token_urlsafe(48)
 
-    owned_temp = None
     if output_dir is None:
-        owned_temp = tempfile.TemporaryDirectory(prefix="three-lineage-critical-care-")
-        out = Path(owned_temp.name)
+        out = Path(tempfile.mkdtemp(prefix="three-lineage-critical-care-"))
     else:
         out = Path(output_dir)
         out.mkdir(parents=True, exist_ok=True)
@@ -331,7 +329,6 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     ledger_reloaded = TraceGuardLedger(ledger_path)
     original_ledger_bytes = ledger_path.read_bytes()
     tampered_path = out / "traceguard_tampered.jsonl"
-    tampered = original_ledger_bytes.replace(b'"permitted_delta":', b'"permitted_delta":', 1)
     try:
         rows = [json.loads(line) for line in original_ledger_bytes.decode().splitlines()]
         if rows:
@@ -372,9 +369,6 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     report_path.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     _emit({"event": "CHALLENGE_COMPLETE", "status": report["status"],
            "checks": report["checks"], "report": str(report_path)})
-    if owned_temp is not None:
-        # Keep the temporary evidence available after the function returns.
-        owned_temp.cleanup = lambda: None
     return report
 
 
