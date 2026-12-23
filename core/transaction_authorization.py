@@ -4,6 +4,7 @@
 import contextlib
 import fcntl
 import hashlib
+import hmac
 import os
 import sqlite3
 import time
@@ -84,16 +85,17 @@ class SQLiteReplayStore:
         path = str(path)
         if not isinstance(expected_db_sha256, str) or len(expected_db_sha256) != 64:
             raise ValueError("Migration requires an independently verified database SHA-256")
-        actual_db_sha256 = hashlib.sha256(Path(path).read_bytes()).hexdigest()
-        if not __import__("hmac").compare_digest(actual_db_sha256, expected_db_sha256.lower()):
-            raise sqlite3.IntegrityError("Legacy migration database hash does not match trusted checkpoint")
         manager = AuthSidecarManager(path)
         if not Path(path).is_file() or not manager.exists():
             raise sqlite3.IntegrityError("Legacy migration requires both database and sidecar")
         with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
             try:
+                actual_db_sha256 = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+                if not hmac.compare_digest(actual_db_sha256, expected_db_sha256.lower()):
+                    raise sqlite3.IntegrityError("Legacy migration database hash does not match trusted checkpoint")
                 with contextlib.closing(sqlite3.connect(path)) as db:
+                    db.execute("BEGIN IMMEDIATE")
                     cls._validate_schema(db)
                     rows = cls._read_rows(db)
                     counter = manager.load_and_verify(rows, allow_legacy=True)
@@ -101,6 +103,7 @@ class SQLiteReplayStore:
                     if sidecar_data.get("version") != 1:
                         raise sqlite3.IntegrityError("Migration accepts only a verified v1 sidecar")
                     manager.commit(counter + 1, rows)
+                    db.execute("COMMIT")
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
         return cls(path)
