@@ -93,6 +93,8 @@ def run(a):
     try:
         for rnd in range(a.rounds):
             degraded=(rnd%3==2)
+            for name,baseline in ASSETS.items():
+                states[name]=min(0.88,max(0.20,baseline+((rnd%5)-2)*0.018))
             for aid,provider,model in agents:
                 prior=[{"agent":e["agent"],"proposal":e["proposal"],"authority":e["authority"]} for e in view.read()["events"][-6:]]
                 prompt=(f"Round {rnd+1}; synthetic assets={json.dumps(states)}; "
