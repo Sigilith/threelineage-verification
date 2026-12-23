@@ -30,7 +30,7 @@ def compute_state_hash(state_records: Dict[str, Any]) -> str:
     }
     # Optional lifecycle fields are authenticated when present; legacy envelopes
     # retain their original canonical representation.
-    for field in ("per_node_pruned_before", "accept_after", "recovery_quarantine"):
+    for field in ("per_node_pruned_before", "accept_after", "recovery_quarantine", "store_id"):
         if field in state_records:
             if field == "per_node_pruned_before":
                 watermarks = state_records[field]
