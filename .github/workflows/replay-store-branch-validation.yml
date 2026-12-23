@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/telemetry-replay-recovery-quarantine
+      - fix/approval-store-integrity-and-clock-rollback
 
 permissions:
   contents: write
