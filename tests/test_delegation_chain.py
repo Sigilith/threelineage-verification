@@ -72,7 +72,7 @@ def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_pat
     assert env.permitted_delta == pytest.approx(0.012)
 
     # Guardian binds permit to delegation chain and records non-repudiable TraceGuard entry
-    store = SQLiteReplayStore(tmp_path / "guardian.db")
+    store = SQLiteReplayStore.initialize_store(tmp_path / "guardian.db")
     ledger = TraceGuardLedger(tmp_path / "traceguard.jsonl")
     ok, _ = store.consume_attenuated(
         key_id="grid-orchestrator",

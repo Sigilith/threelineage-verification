@@ -18,13 +18,13 @@ from core.auth_sidecar import AuthSidecarManager, get_hmac_secret
 @pytest.fixture
 def temp_store(tmp_path):
     db_path = tmp_path / "replay_test.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
     return db_path, store
 
 def test_fix_001_row_deletion_exploit(tmp_path):
     """FIX-001: Original row-deletion exploit (ADV-003-A2) must trigger integrity failure."""
     db_path = tmp_path / "fix001.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     # Consume a nonce
     assert store.consume("key_001", "nonce_abc", "digest_123") is True
@@ -42,7 +42,7 @@ def test_fix_001_row_deletion_exploit(tmp_path):
 def test_fix_002_row_substitution(tmp_path):
     """FIX-002: Row substitution (modifying consumed nonce value) must trigger integrity failure."""
     db_path = tmp_path / "fix002.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_original", "digest_123") is True
 
@@ -58,7 +58,7 @@ def test_fix_002_row_substitution(tmp_path):
 def test_fix_003_row_insertion(tmp_path):
     """FIX-003: Unauthorized row insertion must trigger integrity failure."""
     db_path = tmp_path / "fix003.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_1", "digest_1") is True
 
@@ -77,7 +77,7 @@ def test_fix_003_row_insertion(tmp_path):
 def test_fix_004_full_state_rollback(tmp_path):
     """FIX-004: Restoring older database snapshot while sidecar is mismatched triggers integrity failure."""
     db_path = tmp_path / "fix004.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_1", "digest_1") is True
 
@@ -98,7 +98,7 @@ def test_fix_004_full_state_rollback(tmp_path):
 def test_fix_005_metadata_deletion(tmp_path):
     """FIX-005: Deleting authentication sidecar file (.auth.json) triggers fail-closed rejection."""
     db_path = tmp_path / "fix005.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_1", "digest_1") is True
 
@@ -113,7 +113,7 @@ def test_fix_005_metadata_deletion(tmp_path):
 def test_fix_006_wrong_verification_key(tmp_path, monkeypatch):
     """FIX-006: Loading store with a different secret key causes HMAC signature verification failure."""
     db_path = tmp_path / "fix006.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_1", "digest_1") is True
 
@@ -126,7 +126,7 @@ def test_fix_006_wrong_verification_key(tmp_path, monkeypatch):
 def test_fix_007_normal_restart_regression(tmp_path):
     """FIX-007: Normal process restart with unchanged SQLite store succeeds and preserves replay protection (ADV-001-R4)."""
     db_path = tmp_path / "fix007.sqlite"
-    store1 = SQLiteReplayStore(db_path)
+    store1 = SQLiteReplayStore.initialize_store(db_path)
 
     assert store1.consume("key_001", "nonce_abc", "digest_123") is True
 
@@ -139,7 +139,7 @@ def test_fix_007_normal_restart_regression(tmp_path):
 def test_fix_008_atomic_commit_consistency(tmp_path):
     """FIX-008: Sidecar and database remain transactionally consistent across operations."""
     db_path = tmp_path / "fix008.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     assert store.consume("key_001", "nonce_1", "digest_1") is True
     sidecar_path = Path(str(db_path) + ".auth.json")
@@ -151,7 +151,7 @@ def test_fix_008_atomic_commit_consistency(tmp_path):
 def test_fix_009_concurrency_safety(tmp_path):
     """FIX-009: Concurrent attempts to consume the same nonce result in exactly one success."""
     db_path = tmp_path / "fix009.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
 
     results = []
     def worker():
@@ -173,7 +173,7 @@ def test_fix_009_concurrency_safety(tmp_path):
 def test_fix_010_attributable_evidence(tmp_path):
     """FIX-010: Integrity failures raise clear exception messages without leaking secret material."""
     db_path = tmp_path / "fix010.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
     assert store.consume("key_001", "nonce_1", "digest_1") is True
 
     # Tamper with sidecar state hash
@@ -192,7 +192,7 @@ def test_fix_010_attributable_evidence(tmp_path):
 
 def test_rc22_active_sidecar_deletion_fails_closed(tmp_path):
     db_path = tmp_path / "active-delete.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
     assert store.consume("key", "nonce-1", "digest") is True
     Path(str(db_path) + ".auth.json").unlink()
     with pytest.raises(ValueError, match="Missing authentication sidecar"):
@@ -201,7 +201,7 @@ def test_rc22_active_sidecar_deletion_fails_closed(tmp_path):
 
 def test_rc22_sqlite_read_error_is_not_converted_to_empty_state(tmp_path, monkeypatch):
     db_path = tmp_path / "read-error.sqlite"
-    store = SQLiteReplayStore(db_path)
+    store = SQLiteReplayStore.initialize_store(db_path)
     def fail_read(*args, **kwargs):
         raise sqlite3.OperationalError("simulated database read failure")
     monkeypatch.setattr(store, "_connect", fail_read)

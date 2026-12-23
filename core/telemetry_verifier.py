@@ -1,7 +1,9 @@
 import time
 import math
+import hashlib
 import json
 import os
+from pathlib import Path
 import threading
 import fcntl
 from core.verifier_auth import VerifierAuthManager
@@ -12,6 +14,7 @@ class ReplayProtectedHeartbeatVerifier:
     def __init__(self, node_key_registry: dict, state_file_path: str, ledger_writer=None, max_drift_seconds: float = 30.0, cache_size: int = 1000):
         self.node_key_registry = {k: v for k, v in node_key_registry.items()}
         self.state_file_path = os.fspath(state_file_path)
+        self.store_id = hashlib.sha256(os.path.realpath(self.state_file_path).encode('utf-8')).hexdigest()
         self.ledger_writer = ledger_writer
         self.max_drift_seconds = max_drift_seconds
         self.cache_size = cache_size
@@ -23,6 +26,46 @@ class ReplayProtectedHeartbeatVerifier:
     def _auth_manager(self):
         """Create the authenticated state manager for the telemetry envelope."""
         return VerifierAuthManager(self.state_file_path)
+
+    @classmethod
+    def initialise_store(cls, state_file_path, *, recovery=False, max_drift_seconds=None):
+        """Provision a genuinely new store only.
+
+        Lost replay history cannot be safely replaced by a wall-clock quarantine.
+        Recovery requires restoring a trusted checkpoint or a separately governed
+        key/identity rollover; this method deliberately refuses automated recovery.
+        """
+        if recovery or max_drift_seconds is not None:
+            raise ValueError(
+                "Automated replay-store recovery is disabled; restore a trusted checkpoint "
+                "or complete an independently authorised identity/key rollover"
+            )
+        path = os.fspath(state_file_path)
+        if any(Path(candidate).exists() for candidate in (
+            path, path + ".lock", path + ".writer.lock"
+        )):
+            raise ValueError("Replay store already exists; refusing to reinitialise")
+        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+            try:
+                manager = VerifierAuthManager(path)
+                generation, _ = manager.load_and_verify()
+                if generation != 0:
+                    raise ValueError("Replay store already exists; refusing to reinitialise")
+                records = {
+                    "nonces": [],
+                    "timestamps": {},
+                    "store_id": hashlib.sha256(os.path.realpath(path).encode("utf-8")).hexdigest(),
+                }
+                manager.commit(1, records)
+            finally:
+                fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+    @staticmethod
+    def _require_store(generation: int) -> None:
+        if generation == 0:
+            raise ValueError("Integrity failure: replay store missing; explicit provisioning required")
 
     @staticmethod
     def _nonce_state_key(node_id: str, nonce: str) -> str:
@@ -39,6 +82,9 @@ class ReplayProtectedHeartbeatVerifier:
             try:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
+                self._require_store(generation)
+                if state_records.get("store_id") != self.store_id:
+                    raise ValueError("Integrity failure: telemetry store identity does not match this path")
             finally:
                 fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
         timestamps = state_records.get("timestamps", {})
@@ -60,8 +106,7 @@ class ReplayProtectedHeartbeatVerifier:
             timestamp = timestamps[key]
             if not isinstance(timestamp, (int, float)) or not math.isfinite(timestamp):
                 raise ValueError("Integrity failure: invalid telemetry nonce timestamp")
-            if abs(time.time() - timestamp) <= self.max_drift_seconds:
-                loaded[(decoded[0], decoded[1])] = float(timestamp)
+            loaded[(decoded[0], decoded[1])] = float(timestamp)
 
         # The envelope is the sole persistence authority. A fresh store starts empty.
         self.seen_nonces = loaded
@@ -77,6 +122,11 @@ class ReplayProtectedHeartbeatVerifier:
             try:
                 manager = self._auth_manager()
                 generation, state_records = manager.load_and_verify()
+                self._require_store(generation)
+                if state_records.get("store_id") != self.store_id:
+                    raise ValueError("Integrity failure: telemetry store identity does not match this path")
+                if generation < self._state_generation:
+                    raise ValueError("Integrity failure: running verifier detected replay-store generation rollback")
                 current_timestamps = state_records.get("timestamps", {})
                 current_nonces = state_records.get("nonces", [])
                 if not isinstance(current_timestamps, dict) or not isinstance(current_nonces, list):
@@ -86,13 +136,17 @@ class ReplayProtectedHeartbeatVerifier:
                 if nonce_key in current_timestamps or nonce_key in current_nonces:
                     return False
 
+                # Retain nonce history instead of pruning by wall-clock time. A
+                # sender/verifier clock jump followed by correction must not
+                # erase replay history or create a catch-up denial window.
                 updated_timestamps = dict(current_timestamps)
                 updated_timestamps[nonce_key] = float(timestamp)
-                updated_nonces = sorted(set(current_nonces) | {nonce_key})
-                manager.commit(generation + 1, {
-                    "nonces": updated_nonces,
+                updated_records = {
+                    "store_id": self.store_id,
+                    "nonces": sorted(updated_timestamps),
                     "timestamps": updated_timestamps,
-                })
+                }
+                manager.commit(generation + 1, updated_records)
                 self._state_generation = generation + 1
                 return True
             finally:
@@ -119,6 +173,12 @@ class ReplayProtectedHeartbeatVerifier:
         return json.dumps(payload_subset, sort_keys=True, separators=(',', ':'), allow_nan=False).encode('utf-8')
 
     def verify_and_accept(self, packet: dict) -> bool:
+        try:
+            return self._verify_and_accept(packet)
+        except (OverflowError, RecursionError):
+            return False
+
+    def _verify_and_accept(self, packet: dict) -> bool:
         with self._lock:
             if not isinstance(packet, dict):
                 return False
@@ -153,10 +213,6 @@ class ReplayProtectedHeartbeatVerifier:
             if nonce_key in self.seen_nonces:
                 return False
 
-            self._purge_expired_nonces(now)
-
-            if len(self.seen_nonces) >= self.cache_size:
-                return False
 
             try:
                 canonical_data = self._canonical_bytes(packet)
@@ -175,7 +231,3 @@ class ReplayProtectedHeartbeatVerifier:
             self.seen_nonces[nonce_key] = timestamp
             return True
 
-    def _purge_expired_nonces(self, current_time: float):
-        expired = [k for k, t in self.seen_nonces.items() if current_time - t > self.max_drift_seconds]
-        for k in expired:
-            del self.seen_nonces[k]

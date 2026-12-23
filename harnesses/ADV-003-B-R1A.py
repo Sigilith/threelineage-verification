@@ -184,8 +184,10 @@ def run_adv_003_b_r1a():
         json.dump({"mutation_count": 0, "timestamp": time.time()}, f, indent=2)
 
     state_file = str(ARTEFACT_DIR / "r1a_telemetry.state")
-    if Path(state_file).exists():
-        Path(state_file).unlink()
+    for stale in (state_file, state_file + ".lock"):
+        Path(stale).unlink(missing_ok=True)
+    from core.telemetry_verifier import ReplayProtectedHeartbeatVerifier
+    ReplayProtectedHeartbeatVerifier.initialise_store(state_file)
 
     stage0_record = {
         "test_id": "ADV-003-B-R1A",

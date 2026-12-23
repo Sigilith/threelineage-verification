@@ -28,6 +28,19 @@ def compute_state_hash(state_records: Dict[str, Any]) -> str:
         "nonces": sorted(str(n) for n in state_records.get("nonces", [])),
         "timestamps": {str(k): float(v) for k, v in sorted(state_records.get("timestamps", {}).items())}
     }
+    # Optional lifecycle fields are authenticated when present; legacy envelopes
+    # retain their original canonical representation.
+    for field in ("per_node_pruned_before", "accept_after", "recovery_quarantine", "store_id"):
+        if field in state_records:
+            if field == "per_node_pruned_before":
+                watermarks = state_records[field]
+                if not isinstance(watermarks, dict):
+                    raise ValueError("per_node_pruned_before must be an object")
+                canonical_data[field] = {
+                    str(node): float(value) for node, value in sorted(watermarks.items())
+                }
+            else:
+                canonical_data[field] = state_records[field]
     encoded = json.dumps(canonical_data, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 

@@ -27,18 +27,24 @@ if ! grep -q 'VERDICT: PASS' <<<"$B_OUTPUT"; then
   exit 1
 fi
 
+set +e
 C_OUTPUT="$(cd "$TMP_C" && python "$ROOT/harnesses/ADV-004-ELASTIC-PIPELINE.py" 2>&1)"
+C_STATUS=$?
+set -e
 printf '%s\n' "$C_OUTPUT"
-if ! grep -q 'VERDICT: PASS' <<<"$C_OUTPUT"; then
+if [[ "$C_STATUS" -ne 0 ]] || ! grep -q 'VERDICT: PASS' <<<"$C_OUTPUT"; then
   echo 'RELEASE BLOCKED: ADV-004-ELASTIC-PIPELINE did not produce VERDICT: PASS.' >&2
   exit 1
 fi
 
 TMP_D="$(mktemp -d)"
 trap 'rm -rf "$TMP_A" "$TMP_B" "$TMP_C" "$TMP_D"' EXIT
+set +e
 D_OUTPUT="$(cd "$TMP_D" && python "$ROOT/harnesses/ADV-005-DELEGATION-CHAIN.py" 2>&1)"
+D_STATUS=$?
+set -e
 printf '%s\n' "$D_OUTPUT"
-if ! grep -q 'VERDICT: PASS' <<<"$D_OUTPUT"; then
+if [[ "$D_STATUS" -ne 0 ]] || ! grep -q 'VERDICT: PASS' <<<"$D_OUTPUT"; then
   echo 'RELEASE BLOCKED: ADV-005-DELEGATION-CHAIN did not produce VERDICT: PASS.' >&2
   exit 1
 fi

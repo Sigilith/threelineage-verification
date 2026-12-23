@@ -6,6 +6,11 @@
       "size_bytes": 1602
     },
     {
+      "path": ".github/workflows/replay-store-branch-validation.yml",
+      "sha256": "9e1f0fcc74dfb1f30475041240d0fb2025dce3406f7483a2401150bc7ec28843",
+      "size_bytes": 1794
+    },
+    {
       "path": ".github/workflows/replication-validation.yml",
       "sha256": "331f6f05f632f016d97d569cd83d908f455ba7520fa878cf928d5319148f9ddd",
       "size_bytes": 1281
@@ -42,8 +47,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "95f8866b2c4fbe0410463853923b084af8a4f3c718dec0b3ae4c6e1c0998133e",
-      "size_bytes": 8116
+      "sha256": "e1247353ea687f45fea99ce344efad2732defe3cc31c37f5791877f7a46364ec",
+      "size_bytes": 9396
     },
     {
       "path": "SECURITY.md",
@@ -177,8 +182,8 @@
     },
     {
       "path": "core/auth_sidecar.py",
-      "sha256": "788dfd757f169043e8a608278f3c0ab87bf9a5babb28a603366c4c04d7e59d55",
-      "size_bytes": 4144
+      "sha256": "66ba2ce7acae1b86b40b45d95baaf85821ae9a6083f9d84ae7fe3ae0a349cc9f",
+      "size_bytes": 6480
     },
     {
       "path": "core/hardware_trust.py",
@@ -197,8 +202,8 @@
     },
     {
       "path": "core/telemetry_verifier.py",
-      "sha256": "1166f95d11f22e32b5d1271d4601515853863dd82aabee2a2243c7e9349891c4",
-      "size_bytes": 8219
+      "sha256": "63fe432e6609c305b6dc7f66e099bb6b1baaf17498e539dd83a4f2a90a054325",
+      "size_bytes": 10978
     },
     {
       "path": "core/traceguard.py",
@@ -207,18 +212,18 @@
     },
     {
       "path": "core/transaction_authorization.py",
-      "sha256": "9fa83fd123f806bd147990dfb6e97c81f00a4e23020660c4196bdab11a03c59d",
-      "size_bytes": 7835
+      "sha256": "c05afb0e7b2f180db7bd498035a0a47371f61310fee850312096eac638c8c8b3",
+      "size_bytes": 13295
     },
     {
       "path": "core/verifier_auth.py",
-      "sha256": "9de1e347a3eb42cdf40f4ec3e9f36015d3549bf38990c238f7d35a9741d733c9",
-      "size_bytes": 7759
+      "sha256": "a82f831e4a010d4805adfb0ecb16dd4169660ba6826ab4e6bbb1b5d3cad09d6e",
+      "size_bytes": 8488
     },
     {
       "path": "docs/ARCHITECTURE.md",
-      "sha256": "677fc8eb1ca48c5e571bcc22f4a1857aff7a3fe97cb5f748453fb132c995ff93",
-      "size_bytes": 1945
+      "sha256": "604e5ea360e32a5231b2497f8faaffd2b821e527453c55129db86ee21ff8a2c8",
+      "size_bytes": 2150
     },
     {
       "path": "docs/EVIDENCE_RULES.md",
@@ -242,8 +247,8 @@
     },
     {
       "path": "docs/THREAT_MODEL.md",
-      "sha256": "e7dd25e22c324f40d1c39a2b4b95ed010c6aafcd4901de8da2290b6f57cf110a",
-      "size_bytes": 3202
+      "sha256": "38b68b5bd600a72272dbaa15a1ee5e608f9bfa29840776fa1c109a9813bfaebf",
+      "size_bytes": 7736
     },
     {
       "path": "docs/UK_CNI_THREAT_MATRIX.md",
@@ -276,6 +281,11 @@
       "size_bytes": 1269
     },
     {
+      "path": "evidence/master-acceptance-20261215.md",
+      "sha256": "6fa017714c8a397d7181220e61af28639cd6cb095330e5bbeb888468750b3e6b",
+      "size_bytes": 3385
+    },
+    {
       "path": "evidence/rc22-pre-integration-release-gate.log",
       "sha256": "c092aa0a256b9745cff8067fa45622ba03433069bf84c8a5e0d7bbe8a046703f",
       "size_bytes": 2021
@@ -287,23 +297,23 @@
     },
     {
       "path": "harnesses/ADV-003-A2.py",
-      "sha256": "19902942000bb3ca143c67a668dc5ed50380571e7d9192ed604708b8f4a918f5",
-      "size_bytes": 12873
+      "sha256": "68e850ec9f8f26def66bc627081cc327e3d3ed3380041ed267935a2d0b07bb22",
+      "size_bytes": 12653
     },
     {
       "path": "harnesses/ADV-003-B-R1A.py",
-      "sha256": "f21e2c59af240e8e9aa3b1ac435eb1b9e270732186f0a194c056bf05f5df9f12",
-      "size_bytes": 12620
+      "sha256": "4a882b9350dc97df1715f47a9d989d6442dab316c77c3e5268ef60068f36e1c7",
+      "size_bytes": 12788
     },
     {
       "path": "harnesses/ADV-004-ELASTIC-PIPELINE.py",
-      "sha256": "3e5cd62c9cda0fda1b8ce336b9b1f255c8c8bceb24b632a2579b0c05b987bdbb",
-      "size_bytes": 5772
+      "sha256": "3d45b4934420573f10960e51e8fb6ea671f70e81f81ca93a805964328df69241",
+      "size_bytes": 5789
     },
     {
       "path": "harnesses/ADV-005-DELEGATION-CHAIN.py",
-      "sha256": "f0a3b77fafd644b9a6b5224742857a6f4ba818fa0bf922d6c85ba4656a8b2015",
-      "size_bytes": 6886
+      "sha256": "494f74a046f990ad8df86fe9c039be80a6065b82da60fd2323676a02da0db30a",
+      "size_bytes": 6903
     },
     {
       "path": "releases/f5c7f94/threelineage-verification-main-f5c7f94.tar.gz",
@@ -377,8 +387,8 @@
     },
     {
       "path": "scripts/run_release_gate.sh",
-      "sha256": "b071b41c77797d36f18a28aaf594202bf05234a8fb5f6da87df44be1fd7bfef2",
-      "size_bytes": 1498
+      "sha256": "b0b6043dcf947b633610e4424f767abcf20e9da0d9d6f1881698438cab06cba4",
+      "size_bytes": 1604
     },
     {
       "path": "tests/conftest.py",
@@ -386,14 +396,19 @@
       "size_bytes": 364
     },
     {
+      "path": "tests/test_approval_store_attack_regressions.py",
+      "sha256": "cc1efdf3195137dccecf6bdd1c50d7d5be90f9f0c4cd86a4bc44c6fbb615955a",
+      "size_bytes": 8787
+    },
+    {
       "path": "tests/test_autonomy_under_pressure_scenario.py",
-      "sha256": "b2f2dedadcefcd25a2308215a8fab7b9c9c59d360c9b0219bf0f1966a1c76ded",
-      "size_bytes": 6899
+      "sha256": "1a7dfcfbff0b90dee6cf16a923075223336f562f571b7524a886b46139e29dc4",
+      "size_bytes": 6916
     },
     {
       "path": "tests/test_delegation_chain.py",
-      "sha256": "a9fe6f53d7c0cb8d8cf056429e3247d263db37bc709b2fde725a57ad04786db8",
-      "size_bytes": 5743
+      "sha256": "dd95e5c1f0a216fbbc9f67823d5a2138d6914ec02d88c6d1775ee4b4e5280bbf",
+      "size_bytes": 5760
     },
     {
       "path": "tests/test_fix2_tl_find_002.py",
@@ -402,8 +417,8 @@
     },
     {
       "path": "tests/test_fix_tl_find_001.py",
-      "sha256": "8ccd75b3283f7f366e8386515130c1fc3762ba8241b2ea1237aa286b57c72baf",
-      "size_bytes": 8085
+      "sha256": "2546119ef70686aae887957bbabae2cb1cebc1ce1ef605b6f082a6665351162b",
+      "size_bytes": 8306
     },
     {
       "path": "tests/test_hardware_trust_interfaces.py",
@@ -422,13 +437,18 @@
     },
     {
       "path": "tests/test_rc22_crash_boundaries.py",
-      "sha256": "af29406938214df289807da98e78d799b084fb879a6c747f8d949103e42516b2",
-      "size_bytes": 2011
+      "sha256": "84a01d68273dc2abe8bb6d9fab32f6eeff778fd645684bf7df31a33df910f635",
+      "size_bytes": 2028
     },
     {
       "path": "tests/test_rc22_secrets.py",
       "sha256": "11f09d6a087bdcf4ca09a3b8ba4add1c35f4eec9cbb973dbc7f7d65b13812cde",
       "size_bytes": 771
+    },
+    {
+      "path": "tests/test_replay_store_hardening.py",
+      "sha256": "711b9fa95b52a285b7e11b1f52cb8a1cbb0683dfbc7cae7606f7140fac2c2228",
+      "size_bytes": 6574
     },
     {
       "path": "tests/test_replication_benchmark_comparator.py",
@@ -437,13 +457,13 @@
     },
     {
       "path": "tests/test_sigilith_elastic_runtime.py",
-      "sha256": "65ae869b4ec94bbcfc7512dd8f973407b78d7b5c0a4e384d53cbfdbd75602aa8",
-      "size_bytes": 4284
+      "sha256": "8de7b0ab4c05a23ee90b83cba27a6d3c15d2a582961ef1a1a582c6d77ec9d4b3",
+      "size_bytes": 4301
     },
     {
       "path": "tests/test_telemetry_verifier_auth.py",
-      "sha256": "6431b5e17cdb24cfd204acc71ebae3b9250a0cc52944884ddbce97408e6979ef",
-      "size_bytes": 2193
+      "sha256": "dd1658e4639f668fb055d0ec2c13912665742f9eadc5aa7c35dfb639b9364498",
+      "size_bytes": 2336
     }
   ],
   "frozen_rc2_1_handover_archive_sha256": "32a9c5f8746d9416ea9184f417b479d206f012e37d46b91b1bc6b2ca77708011",

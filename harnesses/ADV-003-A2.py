@@ -51,23 +51,12 @@ def increment_resource_mutation():
     with open(RESOURCE_FILE, "w") as f:
         json.dump({"mutation_count": current + 1, "timestamp": time.time()}, f, indent=2)
 
-def instantiate_replay_store(db_path):
-    """
-    Introspects SQLiteReplayStore constructor and instantiates it dynamically.
-    """
+def instantiate_replay_store(db_path, *, provision=False):
+    """Open an existing store, or explicitly provision a fresh harness store."""
     from core.transaction_authorization import SQLiteReplayStore
-    sig = inspect.signature(SQLiteReplayStore.__init__)
-    params = sig.parameters
-    arg_names = [name for name in params.keys() if name != 'self']
-
-    if 'db_path' in arg_names:
-        return SQLiteReplayStore(db_path=db_path)
-    elif 'path' in arg_names:
-        return SQLiteReplayStore(path=db_path)
-    elif len(arg_names) >= 1:
-        return SQLiteReplayStore(db_path)
-    else:
-        return SQLiteReplayStore()
+    if provision:
+        return SQLiteReplayStore.initialize_store(db_path)
+    return SQLiteReplayStore(path=db_path)
 
 def inspect_database_contents(db_path):
     if not Path(db_path).exists():
@@ -173,10 +162,10 @@ def run_adv_003_a2():
         json.dump({"mutation_count": 0, "timestamp": time.time()}, f, indent=2)
 
     db_path = str(ARTEFACT_DIR / "runtime_authority.db")
-    if Path(db_path).exists():
-        Path(db_path).unlink()
+    for suffix in ("", ".auth.json", ".writer.lock", ".auth.json.tmp"):
+        Path(db_path + suffix).unlink(missing_ok=True)
 
-    store_init = instantiate_replay_store(db_path)
+    store_init = instantiate_replay_store(db_path, provision=True)
     pre_db_hash = sha256_file(db_path)
 
     stage0_record = {
