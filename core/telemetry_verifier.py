@@ -3,6 +3,7 @@ import math
 import hashlib
 import json
 import os
+from pathlib import Path
 import threading
 import fcntl
 from core.verifier_auth import VerifierAuthManager
@@ -40,6 +41,10 @@ class ReplayProtectedHeartbeatVerifier:
                 "or complete an independently authorised identity/key rollover"
             )
         path = os.fspath(state_file_path)
+        if any(Path(candidate).exists() for candidate in (
+            path, path + ".lock", path + ".writer.lock"
+        )):
+            raise ValueError("Replay store components already exist; refusing to reinitialise")
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path + ".writer.lock", "a+", encoding="utf-8") as lock_file:
             fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
