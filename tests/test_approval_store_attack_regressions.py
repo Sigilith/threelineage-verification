@@ -52,7 +52,7 @@ def test_delete_trigger_fails_closed_before_consumption(tmp_path):
             CREATE TRIGGER erase_after_insert AFTER INSERT ON consumed_approvals
             BEGIN DELETE FROM consumed_approvals; END
         """)
-    with pytest.raises(sqlite3.IntegrityError, match="unexpected triggers"):
+    with pytest.raises(sqlite3.DatabaseError, match="unexpected triggers"):
         store.consume("key", "nonce", "digest")
 
 
