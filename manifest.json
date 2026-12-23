@@ -212,8 +212,8 @@
     },
     {
       "path": "core/transaction_authorization.py",
-      "sha256": "86bd84621fc7de5927f27f0e4a9b8c861ed4bdcd1ff517f4682abfb0ade177bf",
-      "size_bytes": 13097
+      "sha256": "c05afb0e7b2f180db7bd498035a0a47371f61310fee850312096eac638c8c8b3",
+      "size_bytes": 13295
     },
     {
       "path": "core/verifier_auth.py",
@@ -247,8 +247,8 @@
     },
     {
       "path": "docs/THREAT_MODEL.md",
-      "sha256": "c0e9e7925c44d1a36e73120c24d6ea43f3affc0629aaea8a577945fab33570f5",
-      "size_bytes": 5857
+      "sha256": "38b68b5bd600a72272dbaa15a1ee5e608f9bfa29840776fa1c109a9813bfaebf",
+      "size_bytes": 7736
     },
     {
       "path": "docs/UK_CNI_THREAT_MATRIX.md",
