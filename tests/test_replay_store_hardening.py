@@ -158,3 +158,21 @@ def test_running_verifier_detects_older_valid_snapshot_restore(store):
 
     with pytest.raises(ValueError, match="generation rollback"):
         instance.verify_and_accept(packet("third"))
+
+
+def test_simulated_full_disk_between_state_and_anchor_publication_fails_closed(store, monkeypatch):
+    import core.verifier_auth as verifier_auth
+
+    instance = build(store)
+    original_anchor = store.with_name(store.name + ".lock")
+    assert original_anchor.exists()
+
+    def disk_full(self, generation):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(verifier_auth.VerifierAuthManager, "_write_anchor", disk_full)
+    assert instance.verify_and_accept(packet("interrupted-write")) is False
+    assert store.exists()
+    assert original_anchor.exists()
+    with pytest.raises(ValueError, match="State generation ahead of freshness marker"):
+        build(store)
