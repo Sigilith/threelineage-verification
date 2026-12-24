@@ -53,16 +53,77 @@ def test_unknown_asset_and_bad_delta_are_rejected():
     )[3]
 
 
-def test_evidence_journal_is_append_only_and_hash_chained(tmp_path):
-    journal = EvidenceJournal(tmp_path / "events.jsonl")
+def test_unhashable_asset_identifiers_are_rejected_without_raising():
+    for invalid in ([], {}, {"nested": []}):
+        result = classify_proposal(
+            {"asset_id": invalid, "requested_scope": OBS, "proposed_delta": 0}, ASSETS
+        )
+        assert result[3] == "Asset identifier must be a string"
+
+
+def test_evidence_journal_reloads_and_verifies_every_hash(tmp_path):
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
     first = journal.append({"event_type": "MODEL_FAILURE", "reason": "provider timeout"})
     second = journal.append({"event_type": "SYNTHETIC_ENVIRONMENT_DRIFT", "drift_delta": .01})
     assert first["seq"] == 0
     assert second["seq"] == 1
     assert second["prev_hash"] == first["entry_hash"]
-    rows = [json.loads(line) for line in (tmp_path / "events.jsonl").read_text().splitlines()]
-    assert len(rows) == 2
-    assert rows[1]["entry_hash"] == journal.head
+    reloaded = EvidenceJournal(path)
+    assert reloaded.verify() is True
+    assert reloaded.records == [first, second]
+    assert reloaded.head == second["entry_hash"]
+    # A verified reload can safely continue the same chain.
+    third = reloaded.append({"event_type": "MODEL_PROPOSAL", "round": 1})
+    assert third["seq"] == 2
+    assert third["prev_hash"] == second["entry_hash"]
+
+
+def test_evidence_journal_detects_modified_entry(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    journal.append({"event_type": "MODEL_FAILURE", "reason": "original"})
+    rows = path.read_text().splitlines()
+    record = json.loads(rows[0])
+    record["reason"] = "tampered"
+    path.write_text(json.dumps(record) + "\n")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        EvidenceJournal(path)
+
+
+def test_evidence_journal_detects_deleted_or_reordered_entries(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    journal.append({"event_type": "one"})
+    journal.append({"event_type": "two"})
+    rows = path.read_text().splitlines()
+    path.write_text(rows[1] + "\n")
+    with pytest.raises(ValueError):
+        EvidenceJournal(path)
+    path.write_text("\n".join(reversed(rows)) + "\n")
+    with pytest.raises(ValueError):
+        EvidenceJournal(path)
+
+
+def test_evidence_journal_detects_malformed_or_truncated_line(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    path.write_text('{"seq":0')
+    with pytest.raises(ValueError, match="Malformed"):
+        EvidenceJournal(path)
+
+
+def test_advisory_assessment_is_not_confused_with_execution_authority():
+    import inspect
+    import harnesses.independent_ai_agents as runner
+    source = inspect.getsource(runner.run)
+    assert "max_alpha_cap=0.0" not in source
+    assert "max_alpha_cap=1.0" in source
+    assert '"assessment_verdict": env.verdict' in source
+    assert "ADVISORY_CANDIDATE_ACCEPTED" in source
+    assert "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY" in source
 
 
 def test_gemini_adapter_uses_key_header_and_parses_json(monkeypatch):
