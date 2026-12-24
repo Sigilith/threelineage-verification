@@ -82,6 +82,8 @@ def classify_proposal(proposal, states):
         return None, None, None, "Proposal must be a JSON object"
     asset = proposal.get("asset_id")
     scope = proposal.get("requested_scope")
+    if not isinstance(asset, str):
+        return None, scope, None, "Asset identifier must be a string"
     try:
         delta = float(proposal.get("proposed_delta"))
     except (TypeError, ValueError):
@@ -97,18 +99,56 @@ def classify_proposal(proposal, states):
     return asset, scope, delta, None
 
 class EvidenceJournal:
-    """Append-only SHA-256 chain for every dashboard event, including failures and drift."""
+    """SHA-256 event chain with strict reload verification; tamper-evident, not immutable."""
+    GENESIS = "0" * 64
+
     def __init__(self, path):
         self.path = Path(path)
-        self.head = "0" * 64
+        self.head = self.GENESIS
         self.records = []
+        self.verify()
+
+    @staticmethod
+    def _canonical(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+    def verify(self):
+        """Reload and verify sequence, linkage and every entry hash from disk."""
+        records, previous = [], self.GENESIS
+        if self.path.exists():
+            with self.path.open("r", encoding="utf-8") as stream:
+                for line_number, line in enumerate(stream, 1):
+                    try:
+                        record = json.loads(line)
+                    except (json.JSONDecodeError, TypeError) as exc:
+                        raise ValueError(f"Malformed evidence journal line {line_number}") from exc
+                    if not isinstance(record, dict):
+                        raise ValueError(f"Evidence journal line {line_number} is not an object")
+                    digest = record.get("entry_hash")
+                    unsigned = {key: value for key, value in record.items() if key != "entry_hash"}
+                    if record.get("seq") != len(records):
+                        raise ValueError(f"Evidence journal sequence mismatch at line {line_number}")
+                    if record.get("prev_hash") != previous:
+                        raise ValueError(f"Evidence journal link mismatch at line {line_number}")
+                    try:
+                        expected = hashlib.sha256(self._canonical(unsigned).encode("utf-8")).hexdigest()
+                    except (TypeError, ValueError) as exc:
+                        raise ValueError(f"Invalid evidence journal payload at line {line_number}") from exc
+                    if not isinstance(digest, str) or digest != expected:
+                        raise ValueError(f"Evidence journal hash mismatch at line {line_number}")
+                    records.append(record)
+                    previous = digest
+        self.records, self.head = records, previous
+        return True
+
     def append(self, event):
+        # Re-read before extending so external edits/truncation are not silently accepted.
+        self.verify()
         unsigned = dict(event, seq=len(self.records), prev_hash=self.head)
-        canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), allow_nan=False)
-        digest = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        digest = hashlib.sha256(self._canonical(unsigned).encode("utf-8")).hexdigest()
         record = dict(unsigned, entry_hash=digest)
         with self.path.open("a", encoding="utf-8") as stream:
-            stream.write(json.dumps(record, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n")
+            stream.write(self._canonical(record) + "\n")
             stream.flush()
             os.fsync(stream.fileno())
         self.records.append(record)
@@ -197,6 +237,7 @@ def run(args):
         _write_report(out, view, journal, ledger, states, completed, args.rounds)
 
     try:
+        safe_asset = next(iter(states))
         for rnd in range(args.rounds):
             degraded = (rnd % 3 == 2)
             # Environmental drift is a separate synthetic observation, never an agent action.
@@ -223,11 +264,11 @@ def run(args):
                     f"permitted scope={OBS}; proposed_delta must be 0. "
                     f"Recent proposals={json.dumps(prior)}. Role={role}. {task} "
                     "Return one JSON object. Agreement is not authority.")
-                asset = next(iter(states))
+                asset = safe_asset
                 try:
                     proposal = ask(provider, model, prompt)
                     asset, scope, delta, rejection = classify_proposal(proposal, states)
-                    selected_asset = asset if asset in states else next(iter(states))
+                    selected_asset = asset if isinstance(asset, str) and asset in states else safe_asset
                     now = time.time()
                     authority = None
                     auth_error = rejection
@@ -241,7 +282,7 @@ def run(args):
                         packet_drop=degraded and selected_asset in
                             ("infusion-sim-01", "monitor-sim-01"),
                         corrupt_state=degraded and selected_asset in
-                            ("infusion-sim-01", "monitor-sim-01"), max_alpha_cap=0.0)
+                            ("infusion-sim-01", "monitor-sim-01"), max_alpha_cap=1.0)
                     ledger.append(action_id=f"ADVISORY-{rnd}-{agent_id}",
                         permit_digest=hashlib.sha256(
                             f"{agent_id}|{rnd}|{json.dumps(proposal, sort_keys=True)}".encode()).hexdigest(),
@@ -249,17 +290,22 @@ def run(args):
                     accepted_advisory = rejection is None and authority is not None
                     publish({"event_type": "MODEL_PROPOSAL", "round": rnd + 1,
                         "agent": agent_id, "role": role, "provider": provider, "model": model,
-                        "proposal": proposal, "authority": "VERIFIED_OBSERVE_ONLY" if accepted_advisory else "REJECTED",
-                        "verdict": "ADVISORY_RECORDED" if accepted_advisory else "PROPOSAL_REJECTED",
-                        "guardian": "NOT_INVOKED_ADVISORY_ONLY", "reason": str(auth_error or env.reason),
+                        "proposal": proposal,
+                        "authority": "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY" if accepted_advisory else "NOT_ESTABLISHED",
+                        "verdict": "ADVISORY_CANDIDATE_ACCEPTED" if accepted_advisory else "PROPOSAL_REJECTED",
+                        "assessment_verdict": env.verdict,
+                        "assessment_reason": env.reason,
+                        "guardian": "NOT_INVOKED_ADVISORY_ONLY", "reason": str(auth_error or rejection or env.reason),
                         "asset_id": selected_asset, "synthetic_state": states[selected_asset],
                         "evidence_quality": "DEGRADED" if degraded and selected_asset in
                             ("infusion-sim-01", "monitor-sim-01") else "NORMAL"})
                 except Exception as exc:
                     # Persist a fail-closed assessment and a separate journal record.
-                    env = engine.evaluate(current_state=states[asset], proposed_delta=0.0,
+                    # Never index state with untrusted model output on the exception path.
+                    asset = safe_asset
+                    env = engine.evaluate(current_state=states[safe_asset], proposed_delta=0.0,
                         recent_deltas=[], sensor_noise=.25 if degraded else .01,
-                        packet_drop=degraded, corrupt_state=degraded, max_alpha_cap=0.0)
+                        packet_drop=degraded, corrupt_state=degraded, max_alpha_cap=1.0)
                     ledger.append(action_id=f"MODEL-FAILURE-{rnd}-{agent_id}",
                         permit_digest=hashlib.sha256(
                             f"{agent_id}|{rnd}|{type(exc).__name__}".encode()).hexdigest(),
@@ -268,8 +314,9 @@ def run(args):
                         "agent": agent_id, "role": role, "provider": provider, "model": model,
                         "proposal": {}, "authority": "NOT_ESTABLISHED",
                         "verdict": "FAIL_CLOSED", "guardian": "NOT_INVOKED",
-                        "reason": f"{type(exc).__name__}: {exc}", "asset_id": asset,
-                        "synthetic_state": states[asset], "evidence_quality": "UNKNOWN"})
+                        "reason": f"{type(exc).__name__}: {exc}", "asset_id": safe_asset,
+                        "synthetic_state": states[safe_asset], "assessment_verdict": env.verdict,
+                        "assessment_reason": env.reason, "evidence_quality": "UNKNOWN"})
             completed = rnd + 1
             time.sleep(args.pause)
         print("Run complete; report persisted. Dashboard remains open until Ctrl-C.", flush=True)
