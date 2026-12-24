@@ -32,8 +32,8 @@
     },
     {
       "path": "CITATION.cff",
-      "sha256": "8570b82445b54672f9b02420cd725f390fd37d546760f3014a538c42ab546d0c",
-      "size_bytes": 805
+      "sha256": "37b7620b5df76efe64508ce8e8e24467a411650c37ef12329298f40e4ff16468",
+      "size_bytes": 830
     },
     {
       "path": "LICENSE",
@@ -47,8 +47,8 @@
     },
     {
       "path": "README.md",
-      "sha256": "e1247353ea687f45fea99ce344efad2732defe3cc31c37f5791877f7a46364ec",
-      "size_bytes": 9396
+      "sha256": "0875aca652e6504b860defb569f969cb3daba5215d1a0a63e2d61af293438da1",
+      "size_bytes": 12470
     },
     {
       "path": "SECURITY.md",
