@@ -16,10 +16,10 @@ Use model identifiers enabled for your accounts. Defaults can be overridden with
 
 ## Run
 
-Use a new, empty evidence directory for every run:
+Use a new, empty evidence directory outside the repository for every run:
 
 ```bash
-RUN_DIR="evidence/independent-agent-run-$(date +%s)"
+RUN_DIR="$HOME/threelineage-runs/independent-agent-$(date +%s)"
 python -m harnesses.independent_ai_agents --rounds 6 --output "$RUN_DIR"
 ```
 
@@ -36,11 +36,13 @@ The default mix is OpenAI for agents A and C and Gemini for agent B. Choose prov
 - No model proposal invokes Guardian or changes synthetic asset state.
 - Synthetic environmental drift is generated independently and recorded as a distinct event type; it is not an authorised state transition.
 - SIGILITH evaluates a zero-delta synthetic observation with a valid non-zero delegation cap. The assessment is recorded separately; it does not grant execution authority.
-- `agent-events.jsonl` is a SHA-256 hash-chained journal containing model proposals, rejected proposals, provider failures and environmental drift. On startup/reload and before each append, sequence numbers, previous-hash links and every entry hash are recomputed and checked. This makes edits detectable when verified; it does not make the file immutable or protect against storage failure. The report is refreshed as events are recorded and written again on graceful interruption.
+- `agent-events.jsonl` is a SHA-256 hash-chained journal containing model proposals, rejected proposals, provider failures and environmental drift. On startup/reload and before each append, sequence numbers, previous-hash links and every entry hash are recomputed and checked. During a run, each append also compares the file with what the run has written, so truncation or deletion stops the run. Truncation between runs is not detected without an external anchor. This does not make the file immutable or protect against storage failure. The report is refreshed as events are recorded and written again on graceful interruption.
 - Evidence output directories must be empty before a run. This prevents accidental reuse of a previous run's replay or evidence state.
 - The dashboard binds to loopback only. The configured pause between rounds is retained.
 
 The proposer, challenger and reviewer are prompted roles, not three independently audited security authorities. OpenAI and Gemini provide provider diversity, not independent proof. Agreement is never authority.
+
+Model replies containing non-finite numbers, more than 8 levels of nesting or more than 16,384 characters are recorded as `MODEL_RESPONSE_REJECTED` and the run continues.
 
 ## Safety and limits
 
