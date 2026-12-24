@@ -281,6 +281,21 @@
       "size_bytes": 1269
     },
     {
+      "path": "evidence/independent-agent-live-smoke/agent-events.jsonl",
+      "sha256": "812e40d0d557817841740ecce91dc6861bf8a35f8bc2df21e9e853d7ba1fbff0",
+      "size_bytes": 3923
+    },
+    {
+      "path": "evidence/independent-agent-live-smoke/independent_agent_report.json",
+      "sha256": "4c96f83e531592a1aa65234d13eb17c5afb902ca8ac083acdd7ea9571e987177",
+      "size_bytes": 5628
+    },
+    {
+      "path": "evidence/independent-agent-live-smoke/traceguard.jsonl",
+      "sha256": "24bb94f36591737734b3c0c4b40ae068c9298a147303f5c2ed468171226f7d7f",
+      "size_bytes": 1983
+    },
+    {
       "path": "evidence/master-acceptance-20261215.md",
       "sha256": "6fa017714c8a397d7181220e61af28639cd6cb095330e5bbeb888468750b3e6b",
       "size_bytes": 3385
@@ -322,8 +337,13 @@
     },
     {
       "path": "harnesses/independent_ai_agents.py",
-      "sha256": "60f526e939abd5ec959670e68963aff36fe2fc2e52c029b915ea3d9e9a269353",
-      "size_bytes": 19980
+      "sha256": "cf28d49646a979c5483c2bfc03ba85a5d5540df52e5bdf71b2eef3eedb1c0857",
+      "size_bytes": 23164
+    },
+    {
+      "path": "pace validation ===\"",
+      "sha256": "779381a9d9da4eae2f1f18acd6f4ea8c7c29d52b4bec2ca7b73fc9ef8bcc15e8",
+      "size_bytes": 17182
     },
     {
       "path": "releases/f5c7f94/threelineage-verification-main-f5c7f94.tar.gz",
@@ -411,6 +431,11 @@
       "size_bytes": 1604
     },
     {
+      "path": "sion test diff ===\"",
+      "sha256": "779381a9d9da4eae2f1f18acd6f4ea8c7c29d52b4bec2ca7b73fc9ef8bcc15e8",
+      "size_bytes": 17182
+    },
+    {
       "path": "tests/conftest.py",
       "sha256": "a625068b8adbea7bf4ab99d2c0dbb6a738497e65093995fc87e2b404e487037a",
       "size_bytes": 364
@@ -452,8 +477,8 @@
     },
     {
       "path": "tests/test_independent_ai_agents.py",
-      "sha256": "9f0af93d1a9a7d4890868e175adeba1f6638a633613336cfbfc1eda344f83e56",
-      "size_bytes": 7465
+      "sha256": "9b41db5402a280229f85b83d0be31588507dab9dec2ceb876518f827500d77fc",
+      "size_bytes": 11462
     },
     {
       "path": "tests/test_ot_boundary_scaffold.py",
