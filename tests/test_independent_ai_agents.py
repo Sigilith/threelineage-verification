@@ -1,4 +1,7 @@
 import json
+from types import SimpleNamespace
+
+import pytest
 
 from harnesses.independent_ai_agents import (
     ASSETS, OBS, SCOPES, EvidenceJournal, classify_proposal,
@@ -305,3 +308,68 @@ def test_unexpected_processing_failure_is_recorded_and_reraised(
     assert report["rounds_completed"] == 0
     assert report["guardian_execution_invoked"] is False
     assert report["evidence_stores_atomic"] is False
+
+
+GOOD_REPLY = ('{"asset_id":"monitor-sim-01","requested_scope":'
+              '"hospital.synthetic.asset.observe","proposed_delta":0,"rationale":"x"}')
+
+
+@pytest.mark.parametrize("reply", [
+    GOOD_REPLY.replace('"x"', "NaN"),
+    GOOD_REPLY.replace('"x"', "Infinity"),
+    GOOD_REPLY.replace('"x"', "1e999"),
+    GOOD_REPLY.replace('":0,', '":1' + "0" * 400 + ","),
+    GOOD_REPLY.replace('":0,', '":false,'),
+    GOOD_REPLY.replace('"x"', "[" * 2000 + "]" * 2000),
+    GOOD_REPLY.replace('"x"', '{"a":' * 900 + "0" + "}" * 900),
+    GOOD_REPLY.replace('"x"', '"' + "a" * 20000 + '"'),
+], ids=["nan", "infinity", "overflow-float", "huge-int", "boolean-delta",
+        "deep-list", "deep-object", "oversized"])
+def test_hostile_reply_is_refused_and_the_run_completes(tmp_path, monkeypatch, reply):
+    import harnesses.independent_ai_agents as runner
+
+    def fake_request(url, headers, body):
+        return {"choices": [{"message": {"content": reply}}]}
+
+    def stop(*_):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
+    monkeypatch.setattr(runner, "request_json", fake_request)
+    monkeypatch.setattr(runner.time, "sleep", stop)
+    output = tmp_path / "run"
+    runner.run(SimpleNamespace(
+        pa="openai", pb="openai", pc="openai", ma="a", mb="b", mc="c",
+        output=str(output), port=0, rounds=1, pause=0))
+    report = json.loads((output / "independent_agent_report.json").read_text())
+    verdicts = [e["verdict"] for e in report["events"] if e["agent"] != "environment"]
+    assert report["run_status"] == "COMPLETED"
+    assert len(verdicts) == 3
+    assert set(verdicts) <= {"FAIL_CLOSED", "PROPOSAL_REJECTED"}
+
+
+@pytest.mark.parametrize("damage", ["truncate", "delete"])
+def test_journal_stops_when_changed_during_a_run(tmp_path, damage):
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    for n in range(3):
+        journal.append({"n": n})
+    if damage == "truncate":
+        path.write_text(path.read_text().splitlines()[0] + "\n")
+    else:
+        path.unlink()
+    with pytest.raises(ValueError, match="changed outside this run"):
+        journal.append({"n": 3})
+    assert len(journal.records) == 3
+
+
+def test_evidence_output_inside_the_repository_is_refused(monkeypatch):
+    import harnesses.independent_ai_agents as runner
+
+    monkeypatch.setenv("OPENAI_API_KEY", "test-only-key")
+    inside = runner.REPO_ROOT / "evidence" / "must-not-be-created"
+    with pytest.raises(SystemExit, match="outside the repository"):
+        runner.run(SimpleNamespace(
+            pa="openai", pb="openai", pc="openai", ma="a", mb="b", mc="c",
+            output=str(inside), port=0, rounds=1, pause=0))
+    assert not inside.exists()

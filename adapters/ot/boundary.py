@@ -46,11 +46,21 @@ class OTBoundaryDecision:
     envelope: AutonomyEnvelope
 
 
+class ActuationRefused(PermissionError):
+    """Raised for any attempt to write through the non-actuating boundary."""
+
+
 class NonActuatingOTBoundaryAdapter:
     """Evaluates OT telemetry and proposed setpoint changes without performing physical actuation."""
 
     def __init__(self, engine: SigilithAutonomyEngine | None = None) -> None:
         self.engine = engine or SigilithAutonomyEngine()
+        self.refused_writes = 0
+
+    def write_setpoint(self, assets: object, point_id: str, value: float) -> None:
+        """Always refuse: this adapter has no write path."""
+        self.refused_writes += 1
+        raise ActuationRefused(f"Non-actuating boundary refused write to {point_id}")
 
     def evaluate_proposal(
         self,
