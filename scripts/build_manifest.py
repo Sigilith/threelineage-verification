@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "manifest.json"
@@ -11,6 +12,38 @@ MANIFEST_SHA = ROOT / "manifest.sha256"
 EXCLUDED_DIRS = {".git", "__pycache__", ".pytest_cache"}
 FORBIDDEN_SUFFIXES = {".pyc", ".pyo", ".bak", ".swp"}
 BASELINE_SHA256 = "32a9c5f8746d9416ea9184f417b479d206f012e37d46b91b1bc6b2ca77708011"
+
+
+def untracked_files():
+    """Return untracked files that inventory() would include, ignored or not."""
+    if not (ROOT / ".git").exists():
+        return []
+
+    commands = (
+        ["git", "-C", str(ROOT), "ls-files", "--others",
+         "--exclude-standard", "-z"],
+        ["git", "-C", str(ROOT), "ls-files", "--others", "--ignored",
+         "--exclude-standard", "-z"],
+    )
+    names = set()
+    for command in commands:
+        listing = subprocess.run(
+            command, check=True, capture_output=True
+        ).stdout
+        names.update(
+            name for name in listing.decode("utf-8", "replace").split("\\0")
+            if name
+        )
+
+    result = []
+    for name in sorted(names):
+        rel = Path(name)
+        if any(part in EXCLUDED_DIRS for part in rel.parts):
+            continue
+        if rel.suffix in FORBIDDEN_SUFFIXES:
+            continue
+        result.append(name)
+    return result
 
 
 def inventory():
@@ -40,6 +73,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
+    if not args.check:
+        stray = untracked_files()
+        if stray:
+            raise SystemExit("Refusing to write the manifest with untracked files present "
+                             "(git add them or move them out):\n  " + "\n  ".join(stray))
     expected = inventory()
     rendered = json.dumps(expected, indent=2, sort_keys=True) + "\n"
     expected_sha = hashlib.sha256(rendered.encode("utf-8")).hexdigest() + "  manifest.json\n"

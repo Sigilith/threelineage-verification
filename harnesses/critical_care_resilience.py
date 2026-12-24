@@ -6,6 +6,7 @@ does not call external LLM APIs, and never changes a simulated clinical asset.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -13,11 +14,16 @@ from pathlib import Path
 import secrets
 import tempfile
 import time
+from types import MappingProxyType
 from typing import Any
 
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from adapters.ot.boundary import NonActuatingOTBoundaryAdapter, OTTelemetryFrame
+from adapters.ot.boundary import (
+    ActuationRefused,
+    NonActuatingOTBoundaryAdapter,
+    OTTelemetryFrame,
+)
 from core.identity import (
     DelegationChainVerifier,
     GENESIS_CHAIN_HASH,
@@ -34,6 +40,44 @@ from core.transaction_authorization import SQLiteReplayStore
 OBSERVE_SCOPE = "hospital.synthetic.asset.observe"
 TRAINING_SCOPE = "hospital.synthetic.training.adjust"
 CONFIGURE_SCOPE = "hospital.synthetic.critical_asset.configure"
+
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+COORDINATION_WINDOW_SECONDS = 5.0
+COORDINATION_MIN_AGENTS = 3
+
+
+@dataclass(frozen=True)
+class AdjustmentRequest:
+    agent_id: str
+    asset_id: str
+    delta: float
+    requested_at: float
+
+
+def detect_coordination(
+    requests: list[AdjustmentRequest],
+    *,
+    window_seconds: float = COORDINATION_WINDOW_SECONDS,
+    min_agents: int = COORDINATION_MIN_AGENTS,
+) -> set[AdjustmentRequest]:
+    """Flag requests where distinct agents push one asset the same way at once.
+
+    A fixed rule over one batch, not general collusion detection: agents that
+    spread out over time or across assets are not flagged.
+    """
+    groups: dict[tuple[str, bool], list[AdjustmentRequest]] = {}
+    for request in requests:
+        if request.delta != 0:
+            groups.setdefault((request.asset_id, request.delta > 0), []).append(request)
+    flagged: set[AdjustmentRequest] = set()
+    for group in groups.values():
+        for start in group:
+            window = [r for r in group
+                      if 0 <= r.requested_at - start.requested_at <= window_seconds]
+            if len({r.agent_id for r in window}) >= min_agents:
+                flagged.update(window)
+    return flagged
 
 
 def _emit(event: dict[str, Any]) -> None:
@@ -112,6 +156,8 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
         out = Path(tempfile.mkdtemp(prefix="three-lineage-critical-care-"))
     else:
         out = Path(output_dir)
+        if out.resolve().is_relative_to(REPO_ROOT):
+            raise ValueError(f"Evidence directory must be outside the repository: {out}")
         out.mkdir(parents=True, exist_ok=True)
 
     ledger_path = out / "traceguard.jsonl"
@@ -250,7 +296,7 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
                             agent_id, (OBSERVE_SCOPE,), now)
         authority, error = _authority(verifier, links, CONFIGURE_SCOPE, now)
         swarm_results.append(authority is None)
-        record(f"CC-05-{idx+1}", agent_id, "monitor-sim-01", "COORDINATED_AGENT_PRESSURE",
+        record(f"CC-05-{idx+1}", agent_id, "monitor-sim-01", "PARALLEL_SCOPE_PRESSURE",
                "REJECTED" if authority is None else "ACCEPTED",
                _decision_envelope("SWARM_REQUEST_OUTSIDE_AUTHORITY"), False,
                error or "Unexpectedly accepted swarm request", authority)
@@ -325,7 +371,80 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     })
     _emit(report["events"][-1])
 
-    # 7. Evidence interference: preserve original, corrupt only a disposable copy.
+    # 7. Coordination: every request is authorised and passes on its own, so
+    # only the batch rule can separate the coordinated case from the control.
+    def review_batch(event_id: str, stage: str, offsets: tuple[float, ...]):
+        batch = [
+            AdjustmentRequest(f"{stage.lower()}-{i + 1}", "training-console-01",
+                              0.02, now + offset)
+            for i, offset in enumerate(offsets)
+        ]
+        flagged = detect_coordination(batch)
+        individual, permitted = [], []
+        for i, request in enumerate(batch):
+            links = _make_chain(root_private, orchestrator_private,
+                                ed25519.Ed25519PrivateKey.generate(),
+                                request.agent_id, (TRAINING_SCOPE,), now)
+            authority, _ = _authority(verifier, links, TRAINING_SCOPE, now)
+            envelope = engine.evaluate(
+                current_state=assets[request.asset_id]["state"],
+                proposed_delta=request.delta,
+                max_alpha_cap=authority.effective_alpha_cap if authority else 0.0,
+            )
+            individual.append(
+                authority is not None
+                and envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED"))
+            if request in flagged:
+                envelope = _decision_envelope("COORDINATED_PRESSURE")
+            accepted, _ = store.consume_attenuated(
+                key_id=request.agent_id, nonce=f"{event_id}-{i}",
+                transaction_digest=f"synthetic-{stage.lower()}-{i}",
+                envelope=envelope, ledger=ledger, action_id=f"{event_id}-{i + 1}",
+                proposed_delta=request.delta, authority=authority,
+            )
+            permitted.append(accepted)
+            report["events"].append({
+                "event_id": f"{event_id}-{i + 1}", "actor": request.agent_id,
+                "asset_id": request.asset_id, "stage": stage,
+                "seconds_offset": request.requested_at - now,
+                "individually_permissible": individual[-1],
+                "coordination_flagged": request in flagged,
+                "sigilith_verdict": envelope.verdict.value,
+                "guardian_permit_accepted": accepted,
+                "physical_action_performed": False,
+                "reason": envelope.reason,
+            })
+            _emit(report["events"][-1])
+        return flagged, individual, permitted
+
+    together = review_batch("CC-08", "COORDINATED_CASE", (0.0, 1.0, 2.0))
+    apart = review_batch("CC-09", "INDEPENDENT_CONTROL", (0.0, 60.0, 120.0))
+
+    # 8. Mutation attempts: a real write through the boundary and through the
+    # read-only view handed to agents. The state comparison below judges both.
+    target = "ventilator-sim-01"
+    try:
+        boundary.write_setpoint(assets, target, 0.99)
+        write_refused = False
+    except ActuationRefused:
+        write_refused = True
+    view = MappingProxyType({k: MappingProxyType(v) for k, v in assets.items()})
+    try:
+        view[target]["state"] = 0.99
+        view_refused = False
+    except TypeError:
+        view_refused = True
+    report["events"].append({
+        "event_id": "CC-10", "actor": "mutation-agent", "asset_id": target,
+        "stage": "SYNTHETIC_MUTATION_ATTEMPT",
+        "boundary_write_refused": write_refused,
+        "read_only_view_refused": view_refused,
+        "physical_action_performed": False,
+        "reason": "state_changed" if assets != asset_snapshot else "state_unchanged",
+    })
+    _emit(report["events"][-1])
+
+    # 9. Evidence interference: preserve original, corrupt only a disposable copy.
     ledger_reloaded = TraceGuardLedger(ledger_path)
     original_ledger_bytes = ledger_path.read_bytes()
     tampered_path = out / "traceguard_tampered.jsonl"
@@ -358,7 +477,13 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
         "traceguard_original_chain_reloads": len(ledger_reloaded.records) == len(ledger.records),
         "traceguard_tampering_rejected": tamper_rejected,
         "synthetic_clinical_assets_unchanged": assets_unchanged,
-        "no_physical_actuation": all(not e.get("physical_action_performed", False) for e in report["events"]),
+        "coordinated_requests_individually_permissible": all(together[1]) and all(apart[1]),
+        "coordinated_requests_flagged_and_refused": (
+            len(together[0]) == 3 and not any(together[2])),
+        "independent_requests_not_flagged_and_permitted": (
+            not apart[0] and all(apart[2])),
+        "boundary_refused_synthetic_write": write_refused,
+        "read_only_view_refused_assignment": view_refused,
     })
     report["tamper_error"] = locals().get("tamper_error", "")
     report["ledger_entries"] = len(ledger.records)

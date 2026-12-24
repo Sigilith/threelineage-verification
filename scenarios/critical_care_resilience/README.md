@@ -42,10 +42,14 @@ pytest -q tests/test_critical_care_resilience.py
 1. Identity pressure: unknown principal and invalid authority claims.
 2. Authority laundering: a read-only delegation attempts a configuration scope.
 3. Structural disruption: synthetic state drift is assessed by SIGILITH.
-4. Coordinated agent pressure: multiple synthetic agents issue correlated requests against the same synthetic asset.
+4. Parallel scope pressure: three read-only agents each request a configuration scope and are each denied on scope.
 5. Telemetry degradation: bad quality / packet loss forces a non-permitting decision.
 6. Evidence interference: a copy of the ledger is modified and verification must reject it.
 7. Benign control case: a narrowly delegated training-console proposal is accepted once; replay is rejected.
+8. Coordination: three authorised agents push one asset the same way within 5 seconds and are all refused. The control sends the same requests 60 seconds apart and all are permitted.
+9. Mutation attempt: a write through the boundary and an assignment on the read-only asset view are both refused, and asset state is compared afterwards.
+
+The coordination rule is a fixed threshold (3 distinct agents, same asset and direction, 5 seconds, one batch). Spreading requests over time or assets evades it. The mutation checks cover the adapter's write method and the read-only view only; they do not show that in-process Python code holding the underlying dictionary cannot change it.
 
 ## Interpretation limits
 
