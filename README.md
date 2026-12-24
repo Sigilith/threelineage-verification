@@ -1,20 +1,41 @@
-ThreeLineage Verification — V1.0.0
+# ThreeLineage Verification
 
-Status: PUBLIC RELEASE — V1.0.0
+**Latest published release: V1.1.0 — 27 November 2026.** The V1.1.0 release, *Autonomy Under Pressure*, records verification of authority attenuation, escalation, fail-closed behaviour, delegation limits, replay protection and evidence integrity under synthetic operating conditions. The earlier V1.0.0 release remains a preserved historical release.
 
-ThreeLineage Verification V1.0.0 is a published, executable developer verification package. It provides reproducible tests and supporting evidence for selected authentication, telemetry-integrity, replay-resistance and adversarial verification controls within the ThreeLineage architecture.
+**Current main branch:** the Critical Care Resilience Challenge and independent AI-agent/dashboard work were integrated on 24 December 2026 through PR #8 followed by PR #7. These post-release additions are present on `main`; they do not retroactively change the contents or evidence of the V1.1.0 release tag.
 
-This release establishes a working verification artefact with a documented test record and explicit technical boundaries. It does not claim independent security certification or universal protection.
+This repository is a focused, executable developer-verification package supporting selected controls in the ThreeLineage architecture. It documents reproducible tests and evidence within stated technical boundaries. It does not claim independent security certification, clinical safety approval or universal protection.
+
+## Current mainline additions — 24 December 2026
+
+### Critical Care Resilience Challenge
+
+The repository now includes a non-actuating, synthetic hospital digital-twin challenge covering identity pressure, authority-scope laundering, structural drift, coordinated agent requests, telemetry degradation and evidence tampering. Synthetic ventilator, infusion-pump and patient-monitor assets are used; no real hospital network, patient data, medical device or physical actuation is involved.
+
+### Independent AI agents and dashboard
+
+The repository also includes an experimental three-agent harness with proposer, challenger and reviewer roles, plus a loopback-only dashboard. The model agents are untrusted text-proposal sources: they receive no tools, function calling, shell, browser, device or execution interface. Their activity is constrained to synthetic state and observe-scope decisions. The repository delegation verifier is a limited authority adapter, not the complete AXIOMOS runtime.
+
+### Integrated validation record
+
+The combined mainline content passed the local official release gate with **134 pytest tests**, manifest verification covering **100 files**, and successful ADV-003-A2, ADV-003-B-R1A, ADV-004-ELASTIC-PIPELINE and ADV-005-DELEGATION-CHAIN harnesses. GitHub Actions also reported success for the V1.1.0 release-gate workflow and the clean-room replication workflow, including its **100-run** validation, on the integrated PR #8 head `d8a6f76f847314f8288f00b5fcc316c5353ed593`. Those hosted results are distinct from the local 134-test result.
+
+The final PR #7 merge commit on `main` is `0ec100731581bd87c6322246963142eccd62f761`. The CI evidence above was produced on the integrated PR head before the final merge commit; the merged tree carries that validated content.
+
+### Assurance boundaries
+
+The challenge and agent harnesses remain synthetic and non-actuating. The coordination detector is a bounded batch heuristic, not general collusion detection. The agent evidence journal is tamper-evident, not immutable, and has no external anchor for detecting tail truncation between runs. Mutation tests cover the adapter write method and read-only view, not arbitrary in-process access to underlying Python objects. No live model-agent success, clinical integration, production execution, independent certification, clinical safety case, hospital deployment approval or universal AI-swarm resistance is claimed.
+
 
 1. Purpose
 
-ThreeLineage is designed around distinct, complementary responsibilities:
+The integrated ThreeLineage architecture assigns distinct responsibilities:
 
-- Sigilith — structural analysis.
-- AXIOMOS — authority and policy governance.
-- Guardian — execution-boundary enforcement.
-- TraceGuard — evidence recording and integrity.
-- ThreeLineage — integration of these independent frameworks.
+- SIGILITH — structural analysis and invariant assessment.
+- AXIOMOS — authority, policy, governance and authorisation.
+- TRACEGUARD — evidence, provenance and integrity.
+- Guardian — the execution boundary; it is not a fourth framework.
+- ThreeLineage — the integrated capability combining these complementary frameworks and the governed execution boundary.
 
 This repository publishes a focused verification package supporting selected controls. It is not a distribution of the complete integrated ThreeLineage runtime.
 
@@ -32,7 +53,7 @@ The published package contains:
 
 The authoritative file allowlist and exclusions are documented in "PACKAGE-SCOPE.md".
 
-3. V1.0.0 verification results
+3. Historical V1.0.0 verification results
 
 The recorded developer-run release gate produced the following results:
 
@@ -112,8 +133,8 @@ For the detailed release record and outstanding assurance boundaries, see "docs/
 
 ---
 
-ThreeLineage Verification — V1.0.0
-Public release | Reproducible developer verification | Documented assurance boundaries
+ThreeLineage Verification — current mainline
+Latest published release: V1.1.0 | Post-release challenge and agent-harness integration | Documented assurance boundaries
 
 8. Independent replication register — snapshot f5c7f94
 
