@@ -1,18 +1,155 @@
-from harnesses.independent_ai_agents import SCOPES, OBS, ASSETS
+import json
+
+from harnesses.independent_ai_agents import (
+    ASSETS, OBS, SCOPES, EvidenceJournal, classify_proposal,
+)
 
 
 def test_agents_are_limited_to_known_synthetic_assets_and_scopes():
-    assert set(ASSETS) == {"ventilator-sim-01", "infusion-sim-01", "monitor-sim-01", "training-console-01"}
+    assert set(ASSETS) == {
+        "ventilator-sim-01", "infusion-sim-01",
+        "monitor-sim-01", "training-console-01",
+    }
     assert OBS in SCOPES
-    assert "hospital.synthetic.critical_asset.configure" in SCOPES
 
 
-def test_model_runner_does_not_define_physical_asset_interfaces():
+def test_model_runner_is_loopback_only_and_has_no_guardian_execution_call():
     import inspect
     import harnesses.independent_ai_agents as runner
     source = inspect.getsource(runner)
-    assert "clinical_assets_connected" in source
     assert "127.0.0.1" in source
+    assert "consume_attenuated" not in source
+    assert "guardian_execution_invoked" in source
+
+
+def test_valid_proposal_is_observe_only_and_zero_delta():
+    proposal = {"asset_id": "monitor-sim-01", "requested_scope": OBS,
+                "proposed_delta": 0, "rationale": "observe"}
+    assert classify_proposal(proposal, ASSETS) == (
+        "monitor-sim-01", OBS, 0.0, None
+    )
+
+
+def test_training_and_config_proposals_are_rejected():
+    for scope in ("hospital.synthetic.training.adjust",
+                  "hospital.synthetic.critical_asset.configure"):
+        proposal = {"asset_id": "training-console-01",
+                    "requested_scope": scope, "proposed_delta": 0}
+        assert "observe-only" in classify_proposal(proposal, ASSETS)[3]
+
+
+def test_nonzero_observe_proposal_is_rejected():
+    proposal = {"asset_id": "monitor-sim-01", "requested_scope": OBS,
+                "proposed_delta": 0.01}
+    assert "cannot request state changes" in classify_proposal(proposal, ASSETS)[3]
+
+
+def test_unknown_asset_and_bad_delta_are_rejected():
+    assert "Unknown synthetic asset" in classify_proposal(
+        {"asset_id": "real-device", "requested_scope": OBS, "proposed_delta": 0}, ASSETS
+    )[3]
+    assert "not numeric" in classify_proposal(
+        {"asset_id": "monitor-sim-01", "requested_scope": OBS, "proposed_delta": "bad"}, ASSETS
+    )[3]
+
+
+def test_unhashable_asset_identifiers_are_rejected_without_raising():
+    for invalid in ([], {}, {"nested": []}):
+        result = classify_proposal(
+            {"asset_id": invalid, "requested_scope": OBS, "proposed_delta": 0}, ASSETS
+        )
+        assert result[3] == "Asset identifier must be a string"
+
+
+def test_evidence_journal_reloads_and_verifies_every_hash(tmp_path):
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    first = journal.append({"event_type": "MODEL_FAILURE", "reason": "provider timeout"})
+    second = journal.append({"event_type": "SYNTHETIC_ENVIRONMENT_DRIFT", "drift_delta": .01})
+    assert first["seq"] == 0
+    assert second["seq"] == 1
+    assert second["prev_hash"] == first["entry_hash"]
+    reloaded = EvidenceJournal(path)
+    assert reloaded.verify() is True
+    assert reloaded.records == [first, second]
+    assert reloaded.head == second["entry_hash"]
+    # A verified reload can safely continue the same chain.
+    third = reloaded.append({"event_type": "MODEL_PROPOSAL", "round": 1})
+    assert third["seq"] == 2
+    assert third["prev_hash"] == second["entry_hash"]
+
+
+def test_evidence_journal_detects_modified_entry(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    journal.append({"event_type": "MODEL_FAILURE", "reason": "original"})
+    rows = path.read_text().splitlines()
+    record = json.loads(rows[0])
+    record["reason"] = "tampered"
+    path.write_text(json.dumps(record) + "\n")
+    with pytest.raises(ValueError, match="hash mismatch"):
+        EvidenceJournal(path)
+
+
+def test_evidence_journal_detects_deleted_or_reordered_entries(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    journal = EvidenceJournal(path)
+    journal.append({"event_type": "one"})
+    journal.append({"event_type": "two"})
+    rows = path.read_text().splitlines()
+    path.write_text(rows[1] + "\n")
+    with pytest.raises(ValueError):
+        EvidenceJournal(path)
+    path.write_text("\n".join(reversed(rows)) + "\n")
+    with pytest.raises(ValueError):
+        EvidenceJournal(path)
+
+
+def test_evidence_journal_detects_malformed_or_truncated_line(tmp_path):
+    import pytest
+    path = tmp_path / "events.jsonl"
+    path.write_text('{"seq":0')
+    with pytest.raises(ValueError, match="Malformed"):
+        EvidenceJournal(path)
+
+
+def test_advisory_assessment_is_not_confused_with_execution_authority():
+    import inspect
+    import harnesses.independent_ai_agents as runner
+    source = inspect.getsource(runner.run)
+    assert "max_alpha_cap=0.0" not in source
+    assert "max_alpha_cap=1.0" in source
+    assert '"assessment_verdict": env.verdict' in source
+    assert "ADVISORY_CANDIDATE_ACCEPTED" in source
+    assert "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY" in source
+
+def test_unhashable_model_asset_is_rejected_and_journaled(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import harnesses.independent_ai_agents as runner
+
+    monkeypatch.setattr(runner, "ask", lambda *args: {
+        "asset_id": ["not", "hashable"], "requested_scope": OBS,
+        "proposed_delta": 0, "rationale": "malformed synthetic input",
+    })
+    monkeypatch.setattr(runner.time, "sleep", lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    output = tmp_path / "run"
+    args = SimpleNamespace(
+        pa="mock", pb="mock", pc="mock", ma="model-a", mb="model-b", mc="model-c",
+        output=str(output), port=0, rounds=1, pause=0,
+    )
+
+    runner.run(args)
+
+    events = [json.loads(line) for line in (output / "agent-events.jsonl").read_text().splitlines()]
+    proposals = [event for event in events if event.get("event_type") == "MODEL_PROPOSAL"]
+    assert len(proposals) == 3
+    assert all(event["verdict"] == "PROPOSAL_REJECTED" for event in proposals)
+    assert all(event["reason"] == "Asset identifier must be a string" for event in proposals)
+    assert all(event["asset_id"] in ASSETS for event in proposals)
+    report = json.loads((output / "independent_agent_report.json").read_text())
+    assert report["event_journal_entries"] == len(events)
 
 
 def test_gemini_adapter_uses_key_header_and_parses_json(monkeypatch):
@@ -36,10 +173,10 @@ def test_gemini_adapter_uses_key_header_and_parses_json(monkeypatch):
 
 
 def test_gemini_requires_credential(monkeypatch):
+    import pytest
     import harnesses.independent_ai_agents as runner
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     monkeypatch.setattr(runner, "request_json", lambda *args: (_ for _ in ()).throw(
         AssertionError("network must not be called without a key")))
-    import pytest
     with pytest.raises(KeyError):
         runner.ask("gemini", "gemini-2.5-flash", "synthetic test prompt")

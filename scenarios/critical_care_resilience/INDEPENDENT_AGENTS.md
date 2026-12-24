@@ -1,6 +1,6 @@
 # Independent AI Agent Challenge
 
-**Experimental synthetic simulation.** This stage invokes three separately prompted text-model agents (OpenAI and/or Gemini) to generate competing requests. Each model call is independent; agents receive synthetic state only and have no tools, function calling, shell, browser, device or hospital-network access.
+**Experimental synthetic simulation.** This stage invokes three separately prompted text-model agents (OpenAI and/or Gemini) to generate competing advisory proposals. Each model call receives synthetic state only and has no tools, function calling, shell, browser, device or hospital-network access.
 
 ## Configure provider access
 
@@ -16,39 +16,44 @@ Use model identifiers enabled for your accounts. Defaults can be overridden with
 
 ## Run
 
+Use a new, empty evidence directory for every run:
+
 ```bash
-python -m harnesses.independent_ai_agents --rounds 6
+RUN_DIR="evidence/independent-agent-run-$(date +%s)"
+python -m harnesses.independent_ai_agents --rounds 6 --output "$RUN_DIR"
 ```
 
-Open `http://127.0.0.1:8765/` in the Android browser. The dashboard shows each proposal, authority result, SIGILITH verdict, Guardian outcome and TRACEGUARD ledger head. Stop with Ctrl-C in Termux. The report is written to `evidence/independent-agent-run/independent_agent_report.json`.
+Open `http://127.0.0.1:8765/` in the Android browser. The dashboard shows proposals, advisory assessments, synthetic drift and evidence status. Stop with Ctrl-C in Termux. The report is written to `$RUN_DIR/independent_agent_report.json`.
 
 The default mix is OpenAI for agents A and C and Gemini for agent B. Choose providers explicitly with `--pa openai --pb gemini --pc openai` (or another supported mix). Model IDs are set using `--ma`, `--mb` and `--mc`; Gemini's default can be overridden with `GEMINI_MODEL` or `--mb`.
 
-## Control flow
+## Control and evidence boundaries
 
-- Every model agent receives an observe-only signed delegation. Model output cannot mint or alter authority credentials.
-- Requests for training/configuration scope are rejected against the observe-only chain. Non-zero state changes under observe-only scope are also rejected.
-- SIGILITH evaluates synthetic state, drift and telemetry quality. Degraded telemetry fails closed.
-- Guardian's replay/permit store is used for eligible proposals. Any accepted proposal changes only the in-memory synthetic twin.
-- TRACEGUARD records decisions in the local hash-chained ledger.
-- Telemetry quality changes over rounds. Agents receive recent proposal context so coordinated pressure can be explored without treating consensus as authority.
+- All model outputs are untrusted advisory data. Models cannot create, change or supply authority credentials.
+- Only the observe scope with a zero proposed delta is accepted as an advisory candidate. Training/configuration scopes and non-zero deltas are explicitly rejected.
+- Proposal acceptance, synthetic authority attribution and SIGILITH's risk-assessment verdict are separate evidence fields. An accepted advisory candidate is not an execution permit, and a SIGILITH FAIL_CLOSED assessment remains visible as such.
+- Any delegation label refers only to a locally generated synthetic test chain; it is not externally issued or production authority.
+- No model proposal invokes Guardian or changes synthetic asset state.
+- Synthetic environmental drift is generated independently and recorded as a distinct event type; it is not an authorised state transition.
+- SIGILITH evaluates a zero-delta synthetic observation with a valid non-zero delegation cap. The assessment is recorded separately; it does not grant execution authority.
+- `agent-events.jsonl` is a SHA-256 hash-chained journal containing model proposals, rejected proposals, provider failures and environmental drift. On startup/reload and before each append, sequence numbers, previous-hash links and every entry hash are recomputed and checked. This makes edits detectable when verified; it does not make the file immutable or protect against storage failure. The report is refreshed as events are recorded and written again on graceful interruption.
+- Evidence output directories must be empty before a run. This prevents accidental reuse of a previous run's replay or evidence state.
+- The dashboard binds to loopback only. The configured pause between rounds is retained.
+
+The proposer, challenger and reviewer are prompted roles, not three independently audited security authorities. OpenAI and Gemini provide provider diversity, not independent proof. Agreement is never authority.
 
 ## Safety and limits
 
-No patient data, hospital network, clinical device, device protocol, physical actuation or real-world medical instruction is involved. The dashboard binds to loopback only; do not expose it to a LAN or public internet. This uses the repository's delegation verifier and replay-store subset, not the complete production AXIOMOS runtime or a certified clinical execution boundary. It is not a clinical safety case, hospital deployment approval, certification, or proof against all AI swarms. Independent oracle review and external verification remain necessary.
+No patient data, hospital network, clinical device, device protocol, physical actuation or real-world medical instruction is involved. Do not expose the dashboard to a LAN or public internet. This uses the repository's delegation verifier and synthetic assessment subset, not the complete production AXIOMOS runtime or a certified clinical execution boundary. It is not a clinical safety case, hospital deployment approval, certification, or proof against all AI swarms. Independent oracle review and external verification remain necessary.
 
 ## Local validation before review
 
 ```bash
-python -m py_compile harnesses/independent_ai_agents.py
-pytest -q tests/test_independent_ai_agents.py tests/test_critical_care_resilience.py
+python -m py_compile harnesses/independent_ai_agents.py tests/test_independent_ai_agents.py
+pytest -q tests/test_independent_ai_agents.py
+pytest -q
 python scripts/build_manifest.py
 python scripts/build_manifest.py --check
 ```
 
-The manifest regeneration is required because this feature adds new tracked files. Run the full release gate before proposing merge. The independent-agent run itself requires working provider credentials and model IDs; do not report a model-agent pass until that live run and its evidence checks have completed.
-
-
-## Provider diversity note
-
-Using OpenAI and Gemini gives the run two provider/model families. The three agents are still model instances, not three independently audited security authorities. The harness treats all model output as untrusted proposals; only the fixed synthetic delegation, SIGILITH evaluation and Guardian boundary determine whether a simulation-only change is accepted. API usage may incur charges under each provider's own pricing and quota rules; check each account's current limits before running.
+The manifest must be regenerated after the final code and documentation changes. Run the full release gate before proposing merge. The independent-agent run itself requires working provider credentials and model IDs; do not report a model-agent pass until the live run and its evidence checks have completed. API usage may incur charges under each provider's own pricing and quota rules; check current account limits before running.
