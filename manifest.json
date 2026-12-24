@@ -12,13 +12,13 @@
     },
     {
       "path": ".github/workflows/replication-validation.yml",
-      "sha256": "331f6f05f632f016d97d569cd83d908f455ba7520fa878cf928d5319148f9ddd",
-      "size_bytes": 1281
+      "sha256": "e36be39e7bc8682950dfdc7dd0056b313dfdb129e2608b1f16ade5b0e0cd04cd",
+      "size_bytes": 1329
     },
     {
       "path": ".github/workflows/v1-1-0-release-gate.yml",
-      "sha256": "b7e442fbbe6883139b274bdce767573bb92f2ef0d23e69b417026862ff8606b3",
-      "size_bytes": 687
+      "sha256": "b4f7e211c4afd261a3f4b174149e91eb5227d48d045af05ce4a1f4064db1631e",
+      "size_bytes": 644
     },
     {
       "path": ".gitignore",
