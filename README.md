@@ -39,19 +39,21 @@ The integrated ThreeLineage architecture assigns distinct responsibilities:
 
 This repository publishes a focused verification package supporting selected controls. It is not a distribution of the complete integrated ThreeLineage runtime.
 
-2. Package scope
+2. Current repository package scope
 
-The published package contains:
+The current main branch contains the published V1.1.0 verification artefacts and the subsequent 24 December 2026 mainline additions. The additions do not alter the historical V1.1.0 release tag.
 
-- Replay-store authentication modules.
-- Telemetry replay verification integrated with "VerifierAuthManager".
-- FIX1 and FIX2 regression tests.
-- ADV-003 adversarial test harnesses.
-- Verification evidence and supporting records.
-- Architecture and threat-model documentation.
-- Release governance and package-integrity files.
+The repository contains:
 
-The authoritative file allowlist and exclusions are documented in "PACKAGE-SCOPE.md".
+- Replay-store authentication and telemetry replay-verification modules.
+- FIX1/FIX2 regression coverage and ADV-003 adversarial harnesses.
+- ADV-004 elastic-pipeline and ADV-005 delegation-chain harnesses.
+- The synthetic, non-actuating Critical Care Resilience Challenge and its tests, scenarios and documentation.
+- The experimental independent AI-agent harness, bounded proposal validation, evidence journal and loopback-only dashboard.
+- Verification evidence, release-gate records and clean-room replication tooling.
+- Architecture, threat-model, security, governance and package-integrity documentation.
+
+This is a focused developer-verification package, not the complete integrated ThreeLineage runtime. See "PACKAGE-SCOPE.md" for the current included and excluded areas and the explicit assurance boundaries.
 
 3. Historical V1.0.0 verification results
 
@@ -121,13 +123,15 @@ These limitations define the assurance boundary of this published package. They 
 
 7. Release status
 
-V1.0.0 is publicly released.
+**Latest published release: V1.1.0 (27 November 2026).** V1.1.0, "Autonomy Under Pressure", is the current published release and supersedes V1.0.0 as the latest release. V1.0.0 remains available as a historical release.
 
-The earlier RC2.2 candidate wording and pre-publication instruction not to tag or publish are historical and superseded by this release.
+**Post-release mainline integration: 24 December 2026.** The Critical Care Resilience Challenge and independent AI-agent/dashboard work were merged into main through PR #8 followed by PR #7. These additions are part of the current repository main branch; they are not represented as contents of the V1.1.0 release tag and have not been assigned a new release version or DOI.
 
-The published package is an executable verification artefact with recorded internal test results. Further independent replication, external security assessment and wider integrated-runtime assurance remain separate activities.
+The combined mainline work has a recorded local result of 134 passing pytest tests and successful hosted release-gate and clean-room replication workflows on the integrated PR #8 head. See the validation record near the top of this README for the exact scope and commit references.
 
-Publication establishes the availability of this version and its accompanying evidence; it does not imply that every outstanding assurance activity has been completed.
+The repository is licensed under Apache License 2.0, as stated in the root LICENSE file. The CITATION.cff metadata identifies the same software licence. The separate Zenodo working-paper record retains its CC-BY-4.0 publication licence; that paper licence is not the software repository licence.
+
+The published release and subsequent mainline additions are executable developer-verification artefacts with documented boundaries. Further independent replication, external security assessment and wider integrated-runtime assurance remain separate activities. Publication and merge status do not imply independent certification, clinical safety approval or completion of every outstanding assurance activity.
 
 For the detailed release record and outstanding assurance boundaries, see "docs/RELEASE_STATUS.md".
 
