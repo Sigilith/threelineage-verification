@@ -125,6 +125,32 @@ def test_advisory_assessment_is_not_confused_with_execution_authority():
     assert "ADVISORY_CANDIDATE_ACCEPTED" in source
     assert "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY" in source
 
+def test_unhashable_model_asset_is_rejected_and_journaled(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import harnesses.independent_ai_agents as runner
+
+    monkeypatch.setattr(runner, "ask", lambda *args: {
+        "asset_id": ["not", "hashable"], "requested_scope": OBS,
+        "proposed_delta": 0, "rationale": "malformed synthetic input",
+    })
+    monkeypatch.setattr(runner.time, "sleep", lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
+    output = tmp_path / "run"
+    args = SimpleNamespace(
+        pa="mock", pb="mock", pc="mock", ma="model-a", mb="model-b", mc="model-c",
+        output=str(output), port=0, rounds=1, pause=0,
+    )
+
+    runner.run(args)
+
+    events = [json.loads(line) for line in (output / "agent-events.jsonl").read_text().splitlines()]
+    proposals = [event for event in events if event.get("event_type") == "MODEL_PROPOSAL"]
+    assert len(proposals) == 3
+    assert all(event["verdict"] == "PROPOSAL_REJECTED" for event in proposals)
+    assert all(event["reason"] == "Asset identifier must be a string" for event in proposals)
+    assert all(event["asset_id"] in ASSETS for event in proposals)
+    report = json.loads((output / "independent_agent_report.json").read_text())
+    assert report["event_journal_entries"] == len(events)
+
 
 def test_gemini_adapter_uses_key_header_and_parses_json(monkeypatch):
     import harnesses.independent_ai_agents as runner
