@@ -27,5 +27,8 @@ jobs:
           cache: pip
           cache-dependency-path: requirements.txt
 
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
       - name: Run complete release gate
         run: bash scripts/run_release_gate.sh
