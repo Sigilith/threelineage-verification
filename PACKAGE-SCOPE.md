@@ -1,6 +1,6 @@
-# Package scope — ThreeLineage Verification V1.0.0
+# Package scope — ThreeLineage Verification (current main branch)
 
-**Release status: PUBLICLY RELEASED.** This document defines the contents and exclusions of the published V1.0.0 verification package. It describes the verification subset only; it does not describe the complete integrated ThreeLineage deployment.
+**Scope status: current main branch, updated 24 December 2026.** This document describes the current repository contents, including the published V1.1.0 verification artefacts and post-release Critical Care Resilience and independent AI-agent/dashboard additions. The post-release additions are not retroactively part of the V1.1.0 release tag. This remains a focused verification subset, not the complete integrated ThreeLineage deployment.
 
 ## Included
 
@@ -9,9 +9,12 @@
 - `core/verifier_auth.py`: canonical authenticated verifier-state envelope and local generation marker.
 - `core/telemetry_verifier.py`: heartbeat replay verifier; persistent nonce state is routed through `VerifierAuthManager`.
 - `tests/`: FIX1/FIX2 regression coverage, telemetry integration tests, and crash-boundary/paired-rollback demonstrations.
-- `harnesses/`: supplied ADV-003-A2 and ADV-003-B-R1A adversarial harnesses.
+- `harnesses/`: ADV-003-A2 and ADV-003-B-R1A adversarial harnesses, ADV-004 elastic-pipeline and ADV-005 delegation-chain harnesses, plus the synthetic Critical Care Resilience and independent AI-agent harnesses.
+- `scenarios/critical_care_resilience/`: synthetic challenge scenarios, operating boundaries and independent-agent documentation.
+- `tests/`: regression coverage for the challenge, agent proposal validation, coordination detection, mutation refusal and evidence-journal behaviour.
+- Dashboard: loopback-only local interface for the experimental independent-agent harness; model outputs remain untrusted proposals and are not granted tools or execution access.
 - `evidence/`: original contradicted pre-integration ADV-003-B-R1A output and current release-gate logs.
-- Root governance and reproducibility files: architecture, threat model, evidence rules, security policy, licence, manifest and runner.
+- Root governance and reproducibility files: architecture, threat model, evidence rules, security policy, Apache-2.0 licence, manifest and runner.
 
 ## Excluded
 
@@ -27,4 +30,4 @@ This package does not claim atomicity across separate files, protection against 
 
 ## Release interpretation
 
-V1.0.0 has been published. Any earlier RC2.2 candidate label or instruction not to publish is historical and superseded. The recorded developer checks are not independent replication, certification, or production assurance. See `docs/RELEASE_STATUS.md` for the release record, limitations and outstanding post-release assurance work.
+V1.1.0 is the latest published release; V1.0.0 remains historical. The Critical Care Resilience Challenge and independent AI-agent/dashboard additions were merged into the current main branch on 24 December 2026 and are post-release mainline work, not part of the V1.1.0 tag. The recorded developer checks are not independent certification or production assurance. See `docs/RELEASE_STATUS.md` for the release record, limitations and outstanding assurance work.
