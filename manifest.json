@@ -322,8 +322,8 @@
     },
     {
       "path": "harnesses/independent_ai_agents.py",
-      "sha256": "8f576382234cbee05218b7ad20ab8343f3dbefa4e6a68bc4b36f1a061f719f36",
-      "size_bytes": 17432
+      "sha256": "60f526e939abd5ec959670e68963aff36fe2fc2e52c029b915ea3d9e9a269353",
+      "size_bytes": 19980
     },
     {
       "path": "releases/f5c7f94/threelineage-verification-main-f5c7f94.tar.gz",
@@ -392,8 +392,8 @@
     },
     {
       "path": "scenarios/critical_care_resilience/INDEPENDENT_AGENTS.md",
-      "sha256": "4e407511717e166f6d04c1e62dd91171f68bfce7fae36d08ba49829f944072a2",
-      "size_bytes": 4112
+      "sha256": "0f84e0e953e55c33c705e3fbb28e302dc437a5d84901528c5257c2e92e47d5f4",
+      "size_bytes": 4721
     },
     {
       "path": "scenarios/critical_care_resilience/README.md",
@@ -452,8 +452,8 @@
     },
     {
       "path": "tests/test_independent_ai_agents.py",
-      "sha256": "aaaa6306ecde95366e3e263901f176ae359f7ccbf4ef391015357c0fd720ae06",
-      "size_bytes": 3940
+      "sha256": "7ed1330e301c7784038a80e52be287c34d2ef2d7a240b85b7f14943d844c7a65",
+      "size_bytes": 6165
     },
     {
       "path": "tests/test_ot_boundary_scaffold.py",
