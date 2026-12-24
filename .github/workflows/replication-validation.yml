@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - feat/critical-care-resilience-challenge
 
 permissions:
   contents: read
