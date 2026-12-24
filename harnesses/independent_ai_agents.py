@@ -189,11 +189,23 @@ def serve(view, port):
     threading.Thread(target=server.serve_forever, daemon=True).start()
     return server
 
-def _write_report(path, view, journal, ledger, states, completed, rounds):
+def _write_report(path, view, journal, ledger, states, completed, rounds,
+                  run_status="RUNNING", failure=None, termination_reason=None):
     report = {"events": list(journal.records), "synthetic_asset_states": dict(states),
         "event_journal_entries": len(journal.records), "event_journal_head_sha256": journal.head,
         "traceguard_entries": len(ledger.records), "traceguard_head_sha256": ledger.head_hash,
         "rounds_completed": completed, "rounds_requested": rounds,
+        "run_status": run_status, "failure": failure,
+        "termination_reason": termination_reason,
+        "evidence_stores_atomic": False,
+        "evidence_store_note": (
+            "EventJournal and TraceGuard are separate durable stores; "
+            "a failure between writes can leave partial cross-store evidence."
+        ),
+        "completion_semantics": (
+            "COMPLETED means all requested synthetic rounds were processed; "
+            "individual model requests may still have failed."
+        ),
         "clinical_assets_connected": False, "physical_actuation": False,
         "model_proposals_are_advisory_only": True, "guardian_execution_invoked": False}
     target = Path(path) / "independent_agent_report.json"
@@ -227,6 +239,10 @@ def run(args):
         trusted_roots=("hospital-simulation-root",))
     states = dict(ASSETS)
     completed = 0
+    run_status = "RUNNING"
+    failure = None
+    termination_reason = None
+    primary_error = None
     print(f"DASHBOARD http://127.0.0.1:{args.port}/", flush=True)
 
     def publish(event):
@@ -234,7 +250,8 @@ def run(args):
         visible = dict(record, evidence_head=journal.head)
         view.add(visible)
         print(json.dumps(visible, sort_keys=True), flush=True)
-        _write_report(out, view, journal, ledger, states, completed, args.rounds)
+        _write_report(out, view, journal, ledger, states, completed, args.rounds,
+                      run_status, failure, termination_reason)
 
     try:
         safe_asset = next(iter(states))
@@ -265,69 +282,163 @@ def run(args):
                     f"Recent proposals={json.dumps(prior)}. Role={role}. {task} "
                     "Return one JSON object. Agreement is not authority.")
                 asset = safe_asset
+
+                # Provider failure is not a SIGILITH assessment.
                 try:
                     proposal = ask(provider, model, prompt)
-                    asset, scope, delta, rejection = classify_proposal(proposal, states)
-                    selected_asset = asset if isinstance(asset, str) and asset in states else safe_asset
-                    now = time.time()
-                    authority = None
-                    auth_error = rejection
-                    if rejection is None:
-                        leaf = ed25519.Ed25519PrivateKey.generate()
-                        chain = _make_chain(root, orch, leaf, agent_id, (OBS,), now)
-                        authority, auth_error = _authority(verifier, chain, OBS, now)
-                    env = engine.evaluate(current_state=states[selected_asset], proposed_delta=0.0,
-                        recent_deltas=[], sensor_noise=.25 if degraded and selected_asset in
-                            ("infusion-sim-01", "monitor-sim-01") else .01,
-                        packet_drop=degraded and selected_asset in
-                            ("infusion-sim-01", "monitor-sim-01"),
-                        corrupt_state=degraded and selected_asset in
-                            ("infusion-sim-01", "monitor-sim-01"), max_alpha_cap=1.0)
-                    ledger.append(action_id=f"ADVISORY-{rnd}-{agent_id}",
-                        permit_digest=hashlib.sha256(
-                            f"{agent_id}|{rnd}|{json.dumps(proposal, sort_keys=True)}".encode()).hexdigest(),
-                        proposed_delta=0.0, envelope=env, authority=authority)
-                    accepted_advisory = rejection is None and authority is not None
-                    publish({"event_type": "MODEL_PROPOSAL", "round": rnd + 1,
-                        "agent": agent_id, "role": role, "provider": provider, "model": model,
-                        "proposal": proposal,
-                        "authority": "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY" if accepted_advisory else "NOT_ESTABLISHED",
-                        "verdict": "ADVISORY_CANDIDATE_ACCEPTED" if accepted_advisory else "PROPOSAL_REJECTED",
-                        "assessment_verdict": env.verdict,
-                        "assessment_reason": env.reason,
-                        "guardian": "NOT_INVOKED_ADVISORY_ONLY", "reason": str(auth_error or rejection or env.reason),
-                        "asset_id": selected_asset, "synthetic_state": states[selected_asset],
-                        "evidence_quality": "DEGRADED" if degraded and selected_asset in
-                            ("infusion-sim-01", "monitor-sim-01") else "NORMAL"})
                 except Exception as exc:
-                    # Persist a fail-closed assessment and a separate journal record.
-                    # Never index state with untrusted model output on the exception path.
-                    asset = safe_asset
-                    env = engine.evaluate(current_state=states[safe_asset], proposed_delta=0.0,
-                        recent_deltas=[], sensor_noise=.25 if degraded else .01,
-                        packet_drop=degraded, corrupt_state=degraded, max_alpha_cap=1.0)
-                    ledger.append(action_id=f"MODEL-FAILURE-{rnd}-{agent_id}",
-                        permit_digest=hashlib.sha256(
-                            f"{agent_id}|{rnd}|{type(exc).__name__}".encode()).hexdigest(),
-                        proposed_delta=0.0, envelope=env, authority=None)
-                    publish({"event_type": "MODEL_FAILURE", "round": rnd + 1,
-                        "agent": agent_id, "role": role, "provider": provider, "model": model,
-                        "proposal": {}, "authority": "NOT_ESTABLISHED",
-                        "verdict": "FAIL_CLOSED", "guardian": "NOT_INVOKED",
-                        "reason": f"{type(exc).__name__}: {exc}", "asset_id": safe_asset,
-                        "synthetic_state": states[safe_asset], "assessment_verdict": env.verdict,
-                        "assessment_reason": env.reason, "evidence_quality": "UNKNOWN"})
+                    publish({
+                        "event_type": "MODEL_FAILURE",
+                        "round": rnd + 1,
+                        "agent": agent_id,
+                        "role": role,
+                        "provider": provider,
+                        "model": model,
+                        "proposal": {},
+                        "authority": "NOT_ESTABLISHED",
+                        "verdict": "FAIL_CLOSED",
+                        "assessment_verdict": "NOT_ASSESSED",
+                        "assessment_reason": "MODEL_REQUEST_FAILED",
+                        "guardian": "NOT_INVOKED",
+                        "reason": f"{type(exc).__name__}: {exc}",
+                        "asset_id": safe_asset,
+                        "synthetic_state": states[safe_asset],
+                        "evidence_quality": "UNKNOWN",
+                    })
+                    continue
+
+                # Only a returned proposal proceeds to validation and assessment.
+                asset, scope, delta, rejection = classify_proposal(proposal, states)
+                selected_asset = (
+                    asset if isinstance(asset, str) and asset in states
+                    else safe_asset
+                )
+                now = time.time()
+                authority = None
+                auth_error = rejection
+
+                if rejection is None:
+                    leaf = ed25519.Ed25519PrivateKey.generate()
+                    chain = _make_chain(root, orch, leaf, agent_id, (OBS,), now)
+                    authority, auth_error = _authority(verifier, chain, OBS, now)
+
+                env = engine.evaluate(
+                    current_state=states[selected_asset],
+                    proposed_delta=0.0,
+                    recent_deltas=[],
+                    sensor_noise=.25 if degraded and selected_asset in
+                        ("infusion-sim-01", "monitor-sim-01") else .01,
+                    packet_drop=degraded and selected_asset in
+                        ("infusion-sim-01", "monitor-sim-01"),
+                    corrupt_state=degraded and selected_asset in
+                        ("infusion-sim-01", "monitor-sim-01"),
+                    max_alpha_cap=1.0,
+                )
+
+                ledger.append(
+                    action_id=f"ADVISORY-{rnd}-{agent_id}",
+                    permit_digest=hashlib.sha256(
+                        f"{agent_id}|{rnd}|{json.dumps(proposal, sort_keys=True)}".encode()
+                    ).hexdigest(),
+                    proposed_delta=0.0,
+                    envelope=env,
+                    authority=authority,
+                )
+
+                accepted_advisory = rejection is None and authority is not None
+                publish({
+                    "event_type": "MODEL_PROPOSAL",
+                    "round": rnd + 1,
+                    "agent": agent_id,
+                    "role": role,
+                    "provider": provider,
+                    "model": model,
+                    "proposal": proposal,
+                    "authority": (
+                        "SYNTHETIC_TEST_DELEGATION_OBSERVE_ONLY"
+                        if accepted_advisory else "NOT_ESTABLISHED"
+                    ),
+                    "verdict": (
+                        "ADVISORY_CANDIDATE_ACCEPTED"
+                        if accepted_advisory else "PROPOSAL_REJECTED"
+                    ),
+                    "assessment_verdict": env.verdict,
+                    "assessment_reason": env.reason,
+                    "guardian": "NOT_INVOKED_ADVISORY_ONLY",
+                    "reason": str(auth_error or rejection or env.reason),
+                    "asset_id": selected_asset,
+                    "synthetic_state": states[selected_asset],
+                    "evidence_quality": (
+                        "DEGRADED" if degraded and selected_asset in
+                        ("infusion-sim-01", "monitor-sim-01") else "NORMAL"
+                    ),
+                })
             completed = rnd + 1
             time.sleep(args.pause)
+        run_status = "COMPLETED"
+        termination_reason = "ALL_REQUESTED_ROUNDS_FINISHED"
+        _write_report(out, view, journal, ledger, states, completed, args.rounds,
+                      run_status, failure, termination_reason)
         print("Run complete; report persisted. Dashboard remains open until Ctrl-C.", flush=True)
         while True:
             time.sleep(1)
     except KeyboardInterrupt:
-        pass
+        if completed >= args.rounds:
+            run_status = "COMPLETED"
+            termination_reason = "DASHBOARD_CLOSED_AFTER_COMPLETION"
+        else:
+            run_status = "INTERRUPTED"
+            termination_reason = "KEYBOARD_INTERRUPT_BEFORE_COMPLETION"
+    except BaseException as exc:
+        run_status = "FAILED"
+        termination_reason = "UNEXPECTED_EXECUTION_FAILURE"
+        failure = {"type": type(exc).__name__, "message": str(exc)}
+        primary_error = exc
+        raise
     finally:
-        _write_report(out, view, journal, ledger, states, completed, args.rounds)
-        server.shutdown()
-        server.server_close()
+        finalization_error = None
+
+        try:
+            _write_report(out, view, journal, ledger, states, completed, args.rounds,
+                          run_status, failure, termination_reason)
+        except BaseException as exc:
+            if primary_error is not None:
+                primary_error.add_note(
+                    f"Final report writing also failed: {type(exc).__name__}: {exc}"
+                )
+            else:
+                finalization_error = exc
+
+        try:
+            server.shutdown()
+        except BaseException as exc:
+            if primary_error is not None:
+                primary_error.add_note(
+                    f"Dashboard shutdown also failed: {type(exc).__name__}: {exc}"
+                )
+            elif finalization_error is not None:
+                finalization_error.add_note(
+                    f"Dashboard shutdown also failed: {type(exc).__name__}: {exc}"
+                )
+            else:
+                finalization_error = exc
+        finally:
+            try:
+                server.server_close()
+            except BaseException as exc:
+                if primary_error is not None:
+                    primary_error.add_note(
+                        f"Dashboard close also failed: {type(exc).__name__}: {exc}"
+                    )
+                elif finalization_error is not None:
+                    finalization_error.add_note(
+                        f"Dashboard close also failed: {type(exc).__name__}: {exc}"
+                    )
+                else:
+                    finalization_error = exc
+
+        if finalization_error is not None:
+            raise finalization_error
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

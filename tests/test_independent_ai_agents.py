@@ -180,3 +180,128 @@ def test_gemini_requires_credential(monkeypatch):
         AssertionError("network must not be called without a key")))
     with pytest.raises(KeyError):
         runner.ask("gemini", "gemini-2.5-flash", "synthetic test prompt")
+
+
+def test_provider_failure_is_not_assessed_or_added_to_traceguard(
+    tmp_path, monkeypatch
+):
+    from types import SimpleNamespace
+    import harnesses.independent_ai_agents as runner
+
+    def fail_request(*args):
+        raise RuntimeError("synthetic provider failure")
+
+    monkeypatch.setattr(runner, "ask", fail_request)
+    monkeypatch.setattr(
+        runner.time, "sleep",
+        lambda *_: (_ for _ in ()).throw(KeyboardInterrupt())
+    )
+
+    output = tmp_path / "provider-failure"
+    args = SimpleNamespace(
+        pa="mock", pb="mock", pc="mock",
+        ma="model-a", mb="model-b", mc="model-c",
+        output=str(output), port=0, rounds=1, pause=0,
+    )
+
+    runner.run(args)
+
+    events = [
+        json.loads(line)
+        for line in (output / "agent-events.jsonl").read_text().splitlines()
+    ]
+    failures = [
+        event for event in events
+        if event.get("event_type") == "MODEL_FAILURE"
+    ]
+
+    assert len(failures) == 3
+    for event in failures:
+        assert event["verdict"] == "FAIL_CLOSED"
+        assert event["assessment_verdict"] == "NOT_ASSESSED"
+        assert event["assessment_reason"] == "MODEL_REQUEST_FAILED"
+        assert event["authority"] == "NOT_ESTABLISHED"
+        assert event["guardian"] == "NOT_INVOKED"
+        assert event["proposal"] == {}
+
+    report = json.loads(
+        (output / "independent_agent_report.json").read_text()
+    )
+    assert report["traceguard_entries"] == 0
+    assert report["event_journal_entries"] == len(events)
+    assert report["guardian_execution_invoked"] is False
+    assert report["run_status"] == "COMPLETED"
+    assert report["termination_reason"] == "DASHBOARD_CLOSED_AFTER_COMPLETION"
+    assert report["failure"] is None
+    assert report["evidence_stores_atomic"] is False
+
+
+def test_interruption_before_round_completion_is_recorded(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    import harnesses.independent_ai_agents as runner
+
+    def interrupt_request(*args):
+        raise KeyboardInterrupt()
+
+    monkeypatch.setattr(runner, "ask", interrupt_request)
+
+    output = tmp_path / "interrupted-run"
+    args = SimpleNamespace(
+        pa="mock", pb="mock", pc="mock",
+        ma="model-a", mb="model-b", mc="model-c",
+        output=str(output), port=0, rounds=1, pause=0,
+    )
+
+    runner.run(args)
+
+    report = json.loads(
+        (output / "independent_agent_report.json").read_text()
+    )
+
+    assert report["run_status"] == "INTERRUPTED"
+    assert report["termination_reason"] == "KEYBOARD_INTERRUPT_BEFORE_COMPLETION"
+    assert report["rounds_completed"] == 0
+    assert report["rounds_requested"] == 1
+    assert report["failure"] is None
+    assert report["evidence_stores_atomic"] is False
+
+
+def test_unexpected_processing_failure_is_recorded_and_reraised(
+    tmp_path, monkeypatch
+):
+    import pytest
+    from types import SimpleNamespace
+    import harnesses.independent_ai_agents as runner
+
+    monkeypatch.setattr(runner, "ask", lambda *args: {})
+    monkeypatch.setattr(
+        runner,
+        "classify_proposal",
+        lambda *args: (_ for _ in ()).throw(
+            RuntimeError("synthetic assessment failure")
+        ),
+    )
+
+    output = tmp_path / "failed-run"
+    args = SimpleNamespace(
+        pa="mock", pb="mock", pc="mock",
+        ma="model-a", mb="model-b", mc="model-c",
+        output=str(output), port=0, rounds=1, pause=0,
+    )
+
+    with pytest.raises(RuntimeError, match="synthetic assessment failure"):
+        runner.run(args)
+
+    report = json.loads(
+        (output / "independent_agent_report.json").read_text()
+    )
+
+    assert report["run_status"] == "FAILED"
+    assert report["termination_reason"] == "UNEXPECTED_EXECUTION_FAILURE"
+    assert report["failure"] == {
+        "type": "RuntimeError",
+        "message": "synthetic assessment failure",
+    }
+    assert report["rounds_completed"] == 0
+    assert report["guardian_execution_invoked"] is False
+    assert report["evidence_stores_atomic"] is False
