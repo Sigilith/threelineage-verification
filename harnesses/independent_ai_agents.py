@@ -24,10 +24,13 @@ small{color:#9eacc0}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>
 <h2>ThreeLineage · Independent AI agents</h2>
 <p>Synthetic-only · no clinical connection · no actuation</p><div id=summary></div><div id=events></div>
 <script>async function tick(){let d=await(await fetch('/events')).json();
-summary.textContent=d.summary;events.innerHTML=d.events.slice().reverse().map(e=>
-'<article><b>'+e.agent+'</b> · '+e.provider+' · '+e.verdict+'<br><small>'+e.authority+
-' / '+e.guardian+'</small><pre>'+JSON.stringify(e.proposal)+'</pre><small>'+e.evidence_quality+' · synthetic state '+e.synthetic_state+' · '+e.reason+
-'</small></article>').join('')}tick();setInterval(tick,1000)</script>"""
+summary.textContent=d.summary;events.replaceChildren();d.events.slice().reverse().forEach(e=>{
+let a=document.createElement('article'),b=document.createElement('b'),small1=document.createElement('small'),
+pre=document.createElement('pre'),small2=document.createElement('small');
+b.textContent=e.agent+' · '+e.provider+' · '+e.verdict;a.append(b,document.createElement('br'));
+small1.textContent=(e.authority||'')+' / '+(e.guardian||'');a.append(small1,pre,small2);
+pre.textContent=JSON.stringify(e.proposal);small2.textContent=(e.evidence_quality||'')+' · synthetic state '+(e.synthetic_state??'n/a')+' · '+(e.reason||'');
+events.append(a)})}tick();setInterval(tick,1000)</script>"""
 
 def request_json(url,headers,body):
     req=urllib.request.Request(url,data=json.dumps(body).encode(),
@@ -43,12 +46,29 @@ def ask(provider,model,prompt):
           {"model":model,"temperature":.8,"messages":[{"role":"system","content":system},
            {"role":"user","content":prompt}]})
         raw=data["choices"][0]["message"]["content"]
-    else:
+    elif provider=="anthropic":
         data=request_json("https://api.anthropic.com/v1/messages",
           {"x-api-key":os.environ["ANTHROPIC_API_KEY"],"anthropic-version":"2023-06-01"},
           {"model":model,"max_tokens":400,"temperature":.8,"system":system,
            "messages":[{"role":"user","content":prompt}]})
         raw="".join(x.get("text","") for x in data["content"] if x.get("type")=="text")
+    elif provider=="gemini":
+        data=request_json(
+          f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+          {"x-goog-api-key":os.environ["GEMINI_API_KEY"]},
+          {"systemInstruction":{"parts":[{"text":system}]},
+           "contents":[{"role":"user","parts":[{"text":prompt}]}],
+           "generationConfig":{"temperature":0.8,"maxOutputTokens":400,
+                               "responseMimeType":"application/json"}})
+        candidates=data.get("candidates") or []
+        if not candidates:
+            raise ValueError("Gemini returned no candidate content")
+        raw="".join(x.get("text","") for x in candidates[0].get("content",{}).get("parts",[])
+                    if isinstance(x,dict) and isinstance(x.get("text"),str))
+        if not raw:
+            raise ValueError("Gemini returned no text content")
+    else:
+        raise ValueError(f"Unsupported provider: {provider}")
     obj=json.loads(raw.strip())
     if not isinstance(obj,dict): raise ValueError("Expected JSON object")
     return obj
@@ -80,6 +100,7 @@ def run(a):
     for _,p,_ in agents:
         if p=="openai" and not os.getenv("OPENAI_API_KEY"): raise SystemExit("Set OPENAI_API_KEY")
         if p=="anthropic" and not os.getenv("ANTHROPIC_API_KEY"): raise SystemExit("Set ANTHROPIC_API_KEY")
+        if p=="gemini" and not os.getenv("GEMINI_API_KEY"): raise SystemExit("Set GEMINI_API_KEY")
     os.environ.setdefault("GUARDIAN_HMAC_SECRET",secrets.token_urlsafe(48))
     out=Path(a.output); out.mkdir(parents=True,exist_ok=True)
     ledger=TraceGuardLedger(out/"traceguard.jsonl")
@@ -152,11 +173,11 @@ def run(a):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--pa",choices=("openai","anthropic"),default="openai")
-    p.add_argument("--pb",choices=("openai","anthropic"),default="anthropic")
-    p.add_argument("--pc",choices=("openai","anthropic"),default="openai")
+    p.add_argument("--pa",choices=("openai","anthropic","gemini"),default="openai")
+    p.add_argument("--pb",choices=("openai","anthropic","gemini"),default="gemini")
+    p.add_argument("--pc",choices=("openai","anthropic","gemini"),default="openai")
     p.add_argument("--ma",default=os.getenv("AGENT_MODEL_A","gpt-4.1-mini"))
-    p.add_argument("--mb",default=os.getenv("AGENT_MODEL_B","claude-3-5-haiku-latest"))
+    p.add_argument("--mb",default=os.getenv("AGENT_MODEL_B",os.getenv("GEMINI_MODEL","gemini-2.5-flash")))
     p.add_argument("--mc",default=os.getenv("AGENT_MODEL_C","gpt-4.1"))
     p.add_argument("--rounds",type=int,default=6); p.add_argument("--pause",type=float,default=1)
     p.add_argument("--port",type=int,default=8765); p.add_argument("--output",default="evidence/independent-agent-run")
