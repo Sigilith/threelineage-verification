@@ -17,8 +17,8 @@
     },
     {
       "path": ".github/workflows/v1-1-0-release-gate.yml",
-      "sha256": "b4f7e211c4afd261a3f4b174149e91eb5227d48d045af05ce4a1f4064db1631e",
-      "size_bytes": 644
+      "sha256": "1f9952eb87ad043e009311483b0e96037a2442335f148811adfb91ea4098cff4",
+      "size_bytes": 735
     },
     {
       "path": ".gitignore",
