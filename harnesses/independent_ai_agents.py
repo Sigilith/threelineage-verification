@@ -271,6 +271,7 @@ def run(args):
                         "reason": f"{type(exc).__name__}: {exc}", "asset_id": asset,
                         "synthetic_state": states[asset], "evidence_quality": "UNKNOWN"})
             completed = rnd + 1
+            time.sleep(args.pause)
         print("Run complete; report persisted. Dashboard remains open until Ctrl-C.", flush=True)
         while True:
             time.sleep(1)
