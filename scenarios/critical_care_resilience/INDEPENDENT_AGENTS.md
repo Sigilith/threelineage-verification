@@ -31,10 +31,12 @@ The default mix is OpenAI for agents A and C and Gemini for agent B. Choose prov
 
 - All model outputs are untrusted advisory data. Models cannot create, change or supply authority credentials.
 - Only the observe scope with a zero proposed delta is accepted as an advisory candidate. Training/configuration scopes and non-zero deltas are explicitly rejected.
+- Proposal acceptance, synthetic authority attribution and SIGILITH's risk-assessment verdict are separate evidence fields. An accepted advisory candidate is not an execution permit, and a SIGILITH FAIL_CLOSED assessment remains visible as such.
+- Any delegation label refers only to a locally generated synthetic test chain; it is not externally issued or production authority.
 - No model proposal invokes Guardian or changes synthetic asset state.
 - Synthetic environmental drift is generated independently and recorded as a distinct event type; it is not an authorised state transition.
-- SIGILITH evaluates a zero-delta synthetic assessment with a zero delegation cap. TRACEGUARD stores the resulting assessment record; it does not grant execution authority.
-- `agent-events.jsonl` is an append-only SHA-256 hash-chained journal containing model proposals, rejected proposals, provider failures and environmental drift. The report is refreshed as events are recorded and written again on graceful interruption.
+- SIGILITH evaluates a zero-delta synthetic observation with a valid non-zero delegation cap. The assessment is recorded separately; it does not grant execution authority.
+- `agent-events.jsonl` is a SHA-256 hash-chained journal containing model proposals, rejected proposals, provider failures and environmental drift. On startup/reload and before each append, sequence numbers, previous-hash links and every entry hash are recomputed and checked. This makes edits detectable when verified; it does not make the file immutable or protect against storage failure. The report is refreshed as events are recorded and written again on graceful interruption.
 - Evidence output directories must be empty before a run. This prevents accidental reuse of a previous run's replay or evidence state.
 - The dashboard binds to loopback only. The configured pause between rounds is retained.
 
