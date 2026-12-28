@@ -39,7 +39,7 @@ def run_adv_004_elastic_pipeline() -> str:
     db_path = Path.cwd() / "guardian_elastic.db"
     ledger_path = Path.cwd() / "traceguard_elastic.jsonl"
 
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     store = SQLiteReplayStore.initialize_store(db_path)
     ledger = TraceGuardLedger(ledger_path)
 
