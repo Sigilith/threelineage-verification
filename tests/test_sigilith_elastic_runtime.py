@@ -114,6 +114,8 @@ def test_sigilith_rejects_invalid_configuration_and_nonfinite_history() -> None:
         {"drift_window": 1.5},
         {"drift_scale": 0.0},
         {"noise_scale": float("inf")},
+        {"max_step_delta": 0.0},
+        {"max_step_delta": float("inf")},
     ]
     for kwargs in invalid_configs:
         with pytest.raises(ValueError):
@@ -138,3 +140,31 @@ def test_traceguard_hmac_rejects_wrong_secret(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("TRACEGUARD_HMAC_SECRET", "different-traceguard-secret-32-bytes-minimum")
     with pytest.raises(ValueError, match="HMAC authentication failure"):
         TraceGuardLedger(ledger_path)
+
+
+
+def test_nonzero_step_requires_explicit_limit_and_enforces_both_directions() -> None:
+    missing = SigilithAutonomyEngine().evaluate(
+        current_state=0.46, proposed_delta=0.01
+    )
+    assert missing.verdict is GovernanceVerdict.FAIL_CLOSED
+    assert missing.reason == "AXIOMOS_STEP_DELTA_LIMIT_UNAVAILABLE"
+    assert missing.permitted_delta == 0.0
+
+    engine = SigilithAutonomyEngine(max_step_delta=0.05)
+    at_positive_boundary = engine.evaluate(
+        current_state=0.46, proposed_delta=0.05
+    )
+    assert at_positive_boundary.verdict is not GovernanceVerdict.FAIL_CLOSED
+    assert abs(at_positive_boundary.permitted_delta) <= 0.05
+
+    at_negative_boundary = engine.evaluate(
+        current_state=0.46, proposed_delta=-0.05
+    )
+    assert at_negative_boundary.verdict is GovernanceVerdict.PERMIT_FULL
+    assert at_negative_boundary.permitted_delta == pytest.approx(-0.05)
+
+    over = engine.evaluate(current_state=0.46, proposed_delta=0.050001)
+    assert over.verdict is GovernanceVerdict.FAIL_CLOSED
+    assert over.reason == "AXIOMOS_STEP_DELTA_LIMIT_EXCEEDED"
+    assert over.permitted_delta == 0.0
