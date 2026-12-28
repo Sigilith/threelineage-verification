@@ -76,7 +76,7 @@ def run_adv_004_elastic_pipeline() -> str:
         nonce="nonce-elastic-001",
         transaction_digest="tx-digest-001",
         envelope=env_atten,
-        ledger=ledger,
+        ledger=None,
         action_id="act-001-replay",
         proposed_delta=0.04,
         authority=authority_replay,
