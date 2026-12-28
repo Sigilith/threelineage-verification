@@ -61,7 +61,7 @@ def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_pat
     assert authority.effective_alpha_cap == 0.60
 
     # Sigilith evaluates a nominal action that would otherwise get alpha=1.0 -> capped to 0.60
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     env = engine.evaluate(
         current_state=0.46,
         proposed_delta=0.02,
