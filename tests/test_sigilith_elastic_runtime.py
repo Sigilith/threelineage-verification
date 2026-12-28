@@ -102,3 +102,39 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
 
     with pytest.raises(ValueError, match="TraceGuard integrity failure"):
         TraceGuardLedger(tmp_path / "traceguard.jsonl")
+
+
+
+def test_sigilith_rejects_invalid_configuration_and_nonfinite_history() -> None:
+    invalid_configs = [
+        {"nominal_state": float("nan")},
+        {"nominal_state": -0.1},
+        {"hard_bound": 1.1},
+        {"drift_window": 0},
+        {"drift_window": 1.5},
+        {"drift_scale": 0.0},
+        {"noise_scale": float("inf")},
+    ]
+    for kwargs in invalid_configs:
+        with pytest.raises(ValueError):
+            SigilithAutonomyEngine(**kwargs)
+
+    engine = SigilithAutonomyEngine()
+    invalid = engine.evaluate(
+        current_state=0.5,
+        proposed_delta=0.01,
+        recent_deltas=[0.01, float("nan")],
+    )
+    assert invalid.verdict is GovernanceVerdict.FAIL_CLOSED
+    assert invalid.permitted_delta == 0.0
+
+
+def test_traceguard_hmac_rejects_wrong_secret(tmp_path, monkeypatch) -> None:
+    ledger_path = tmp_path / "authenticated.jsonl"
+    ledger = TraceGuardLedger(ledger_path)
+    envelope = SigilithAutonomyEngine().evaluate(current_state=0.46, proposed_delta=0.01)
+    ledger.append("action-1", "digest-1", 0.01, envelope)
+
+    monkeypatch.setenv("TRACEGUARD_HMAC_SECRET", "different-traceguard-secret-32-bytes-minimum")
+    with pytest.raises(ValueError, match="HMAC authentication failure"):
+        TraceGuardLedger(ledger_path)
