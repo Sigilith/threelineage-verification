@@ -59,8 +59,8 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
         proposed_delta=0.04,
     )
     assert ok is True
-    assert len(ledger.records) == 1
-    rec = ledger.records[0]
+    assert [r.approval_state for r in ledger.records] == ["PENDING", "COMMITTED"]
+    rec = ledger.records[-1]
     assert rec.permit_digest == digest
     assert rec.alpha == env.alpha
     assert rec.headroom_pressure == env.headroom_pressure
@@ -87,12 +87,13 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
         proposed_delta=0.02,
     )
     assert esc_ok is False
-    assert len(ledger.records) == 2
-    assert ledger.records[1].verdict == "HOLD_ESCALATE"
+    assert len(ledger.records) == 3
+    assert ledger.records[2].verdict == "HOLD_ESCALATE"
+    assert ledger.records[2].approval_state == "DENIED"
 
     # 3. Reloading ledger verifies chain; tampering fails closed
     reloaded = TraceGuardLedger(tmp_path / "traceguard.jsonl")
-    assert len(reloaded.records) == 2
+    assert len(reloaded.records) == 3
 
     tampered = (tmp_path / "traceguard.jsonl").read_text(encoding="utf-8").replace('"alpha":0.55', '"alpha":1.0')
     if tampered == (tmp_path / "traceguard.jsonl").read_text(encoding="utf-8"):
