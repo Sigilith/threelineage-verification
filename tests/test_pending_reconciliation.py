@@ -5,6 +5,7 @@ import pytest
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
 
 
 def _permit():
@@ -25,6 +26,12 @@ def test_pending_record_without_nonce_consumption_is_aborted_on_recovery(tmp_pat
         raise RuntimeError("simulated process interruption before nonce consumption")
 
     monkeypatch.setattr(store, "_consume_locked", crash_before_consume)
+    authority_1, proof_1 = create_action_proof(
+        key_id="synthetic-agent", nonce="nonce-before-consume",
+        transaction_digest="synthetic-tx", action_id="action-before-consume",
+        target_id="synthetic-target", scope="synthetic.adjust",
+        proposed_delta=0.04,
+    )
     with pytest.raises(RuntimeError, match="simulated process interruption"):
         store.consume_attenuated(
             key_id="synthetic-agent",
@@ -34,6 +41,10 @@ def test_pending_record_without_nonce_consumption_is_aborted_on_recovery(tmp_pat
             ledger=ledger,
             action_id="action-before-consume",
             proposed_delta=0.04,
+            authority=authority_1,
+            target_id="synthetic-target",
+            scope="synthetic.adjust",
+            requester_proof=proof_1,
         )
 
     assert [record.approval_state for record in ledger.records] == ["PENDING"]
@@ -56,6 +67,12 @@ def test_pending_record_after_durable_nonce_commit_is_committed_on_recovery(tmp_
         return original_append(*args, **kwargs)
 
     monkeypatch.setattr(ledger, "append", fail_commit_append)
+    authority_2, proof_2 = create_action_proof(
+        key_id="synthetic-agent", nonce="nonce-after-consume",
+        transaction_digest="synthetic-tx", action_id="action-after-consume",
+        target_id="synthetic-target", scope="synthetic.adjust",
+        proposed_delta=0.04,
+    )
     with pytest.raises(OSError, match="simulated crash"):
         store.consume_attenuated(
             key_id="synthetic-agent",
@@ -65,6 +82,10 @@ def test_pending_record_after_durable_nonce_commit_is_committed_on_recovery(tmp_
             ledger=ledger,
             action_id="action-after-consume",
             proposed_delta=0.04,
+            authority=authority_2,
+            target_id="synthetic-target",
+            scope="synthetic.adjust",
+            requester_proof=proof_2,
         )
 
     assert [record.approval_state for record in ledger.records] == ["PENDING"]
