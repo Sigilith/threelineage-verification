@@ -87,8 +87,8 @@
     },
     {
       "path": "benchmarks/controllers/elastic_v2.py",
-      "sha256": "669858a3ef6eb84bc318ea295abfa0e3ab08c8fdcdc8da790cd1b638d6d8c282",
-      "size_bytes": 936
+      "sha256": "a1fe3ebf1675445d277f5af8e5604537eea3bd7477eda7980a3acd5b25cb3f40",
+      "size_bytes": 1028
     },
     {
       "path": "benchmarks/generate_bundle.py",
@@ -192,13 +192,13 @@
     },
     {
       "path": "core/identity.py",
-      "sha256": "a16de373b4729ce8b1138be3d79bf461157fdf10c5bdfbb48630e39a999c12e4",
-      "size_bytes": 8406
+      "sha256": "7664508a5830ce7b1afded18ed2be675021dbfb74b21097d3bd81a4436d36aed",
+      "size_bytes": 15967
     },
     {
       "path": "core/sigilith.py",
-      "sha256": "7641685e9d957c5d4846f347eaddd740c1aee79ad481f82a6fd9b53fd328d1b1",
-      "size_bytes": 8732
+      "sha256": "14e91d8c132516856d1335974e28b4aa030482cfb05d4f25817e77fd1028b8c4",
+      "size_bytes": 10883
     },
     {
       "path": "core/telemetry_verifier.py",
@@ -207,13 +207,13 @@
     },
     {
       "path": "core/traceguard.py",
-      "sha256": "eb34c202f7a373592ea4168f308a5a3119f1b239a768a8e61008cd3dc5a90651",
-      "size_bytes": 7250
+      "sha256": "4e0a30f7d967032cfaeace345350914501fca259d77d161fcbfba1433728a3ed",
+      "size_bytes": 12521
     },
     {
       "path": "core/transaction_authorization.py",
-      "sha256": "c05afb0e7b2f180db7bd498035a0a47371f61310fee850312096eac638c8c8b3",
-      "size_bytes": 13295
+      "sha256": "6f2244e17de3137a95da3a97bb3e36e36139872b9768910fc513d54b4e3e4669",
+      "size_bytes": 18951
     },
     {
       "path": "core/verifier_auth.py",
@@ -244,6 +244,11 @@
       "path": "docs/RELEASE_STATUS.md",
       "sha256": "37c65f6a06e92c38722ee52bb5c8e9fc39b8be90e237fec0ea2292ea06d715b4",
       "size_bytes": 5532
+    },
+    {
+      "path": "docs/SAFETY_ENVELOPE_STEP_DELTA_POLICY.md",
+      "sha256": "1137d4a527e07c77284154646a3f594c994480cd8f748ba2c2d1b9ca83791686",
+      "size_bytes": 5870
     },
     {
       "path": "docs/THREAT_MODEL.md",
@@ -307,23 +312,33 @@
     },
     {
       "path": "harnesses/ADV-004-ELASTIC-PIPELINE.py",
-      "sha256": "3d45b4934420573f10960e51e8fb6ea671f70e81f81ca93a805964328df69241",
-      "size_bytes": 5789
+      "sha256": "58d7620e4d353141a5d197991ca9a45b6fb2399ccf135e0d94d734fc5b1d5256",
+      "size_bytes": 6971
     },
     {
       "path": "harnesses/ADV-005-DELEGATION-CHAIN.py",
-      "sha256": "494f74a046f990ad8df86fe9c039be80a6065b82da60fd2323676a02da0db30a",
-      "size_bytes": 6903
+      "sha256": "2d948fe915a0b50d5492fabec863ca80940594af05496aff779c078af548c9fb",
+      "size_bytes": 7505
+    },
+    {
+      "path": "harnesses/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "size_bytes": 0
+    },
+    {
+      "path": "harnesses/approval_fixtures.py",
+      "sha256": "47e22ba564a99def2b2f279dd73d46660464499ae18113f31d208a456ea81b69",
+      "size_bytes": 2269
     },
     {
       "path": "harnesses/critical_care_resilience.py",
-      "sha256": "29d91634db45d54297a4314527223f01b2b73b767af5dedde970da985aa16492",
-      "size_bytes": 21399
+      "sha256": "4b56884f9c913bbdbb3c286384338577e0b330e10a6a18437d90a7fe2cf417d2",
+      "size_bytes": 23634
     },
     {
       "path": "harnesses/independent_ai_agents.py",
-      "sha256": "9719c5881815eddd0c0f1d25e1da457b4699f72c96be4fc6c175bc71d823182a",
-      "size_bytes": 24951
+      "sha256": "cc845f1a11662e17903c7983359702ec8206eb9d58ea613336ff8d0d2575fa86",
+      "size_bytes": 24970
     },
     {
       "path": "releases/f5c7f94/threelineage-verification-main-f5c7f94.tar.gz",
@@ -407,23 +422,23 @@
     },
     {
       "path": "scripts/run_release_gate.sh",
-      "sha256": "b0b6043dcf947b633610e4424f767abcf20e9da0d9d6f1881698438cab06cba4",
-      "size_bytes": 1604
+      "sha256": "058b30b27d2b833649d0ea398f2aa7ffdbadf7c11c9c2f1f3815351f4898e09a",
+      "size_bytes": 1723
     },
     {
       "path": "tests/conftest.py",
-      "sha256": "a625068b8adbea7bf4ab99d2c0dbb6a738497e65093995fc87e2b404e487037a",
-      "size_bytes": 364
+      "sha256": "3cd0f92c9dd2aebd08986591b3a10521c54dd6658e9299f1dbddd5a220c1a052",
+      "size_bytes": 461
     },
     {
       "path": "tests/test_approval_store_attack_regressions.py",
-      "sha256": "cc1efdf3195137dccecf6bdd1c50d7d5be90f9f0c4cd86a4bc44c6fbb615955a",
-      "size_bytes": 8787
+      "sha256": "c14c6687d4b49eae01f531a614cc9c323f1cb6e25798df5241c5484fa6d0d1ed",
+      "size_bytes": 9528
     },
     {
       "path": "tests/test_autonomy_under_pressure_scenario.py",
-      "sha256": "1a7dfcfbff0b90dee6cf16a923075223336f562f571b7524a886b46139e29dc4",
-      "size_bytes": 6916
+      "sha256": "46b25785f26b637e5dfc66e2ea8fc47a55f72474ec9895938fe360cd4ed45a7f",
+      "size_bytes": 7983
     },
     {
       "path": "tests/test_build_manifest_guard.py",
@@ -437,8 +452,8 @@
     },
     {
       "path": "tests/test_delegation_chain.py",
-      "sha256": "dd95e5c1f0a216fbbc9f67823d5a2138d6914ec02d88c6d1775ee4b4e5280bbf",
-      "size_bytes": 5760
+      "sha256": "dcde01dada16d0e35f56accbbd3c7a178b56fd37b031661f3256b8c1dd3420b1",
+      "size_bytes": 6359
     },
     {
       "path": "tests/test_fix2_tl_find_002.py",
@@ -462,13 +477,18 @@
     },
     {
       "path": "tests/test_ot_boundary_scaffold.py",
-      "sha256": "cda9d386646938cfe76202c88c569c5b532e64e29eba85b1d94d1c6a01efa675",
-      "size_bytes": 1567
+      "sha256": "5b7fa6effbff673a8672159fdf5433dafc3c2e7edd92a61c76029dfffb476158",
+      "size_bytes": 1702
     },
     {
       "path": "tests/test_ot_protocol_fixtures.py",
-      "sha256": "89a5210b0f5689c8bd1d09208bcb89d34202415b7c22bfffdc54b4b5f171cf01",
-      "size_bytes": 4735
+      "sha256": "db04adaab1b5e66ec297911de2127fd62638969e0c7ce0a5aa64f69a470497c1",
+      "size_bytes": 4870
+    },
+    {
+      "path": "tests/test_pending_reconciliation.py",
+      "sha256": "72bfeae0c03df13b05d99ecfd81b8d0374516022881137701981e506e8d471f2",
+      "size_bytes": 4701
     },
     {
       "path": "tests/test_rc22_crash_boundaries.py",
@@ -491,9 +511,14 @@
       "size_bytes": 2973
     },
     {
+      "path": "tests/test_requester_action_proof.py",
+      "sha256": "4f09e1f0230e47892eeb9ecca34c2873e73efc64d4bb7dddb8dad2a799b476d5",
+      "size_bytes": 5042
+    },
+    {
       "path": "tests/test_sigilith_elastic_runtime.py",
-      "sha256": "8de7b0ab4c05a23ee90b83cba27a6d3c15d2a582961ef1a1a582c6d77ec9d4b3",
-      "size_bytes": 4301
+      "sha256": "e4cbd5319dea0ecd0f3d7e0436d40e125b8c74e35e623b4acb411c0e01569493",
+      "size_bytes": 7842
     },
     {
       "path": "tests/test_telemetry_verifier_auth.py",

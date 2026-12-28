@@ -16,6 +16,25 @@ def provision(path):
     return SQLiteReplayStore.initialize_store(path)
 
 
+
+def test_schema_validation_accepts_equivalent_whitespace_formatting(tmp_path):
+    path = tmp_path / "schema-whitespace.sqlite"
+    provision(path)
+    with sqlite3.connect(path) as db:
+        db.execute("DROP TABLE consumed_approvals")
+        db.execute("""
+            CREATE TABLE consumed_approvals (
+                key_id TEXT NOT NULL,
+                nonce TEXT NOT NULL,
+                transaction_digest TEXT NOT NULL,
+                consumed_at REAL NOT NULL,
+                PRIMARY KEY (key_id, nonce)
+            )
+        """)
+    # The authenticated empty-row state is unchanged; only harmless SQL formatting differs.
+    reopened = SQLiteReplayStore(path)
+    assert reopened.consume("key", "nonce", "digest") is True
+
 def test_database_deletion_with_sidecar_fails_closed(tmp_path):
     path = tmp_path / "approval.sqlite"
     store = provision(path)

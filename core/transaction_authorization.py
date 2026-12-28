@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from core.auth_sidecar import AuthSidecarManager
+from core.identity import RequesterActionProof, verify_requester_action
 
 
 class SQLiteReplayStore:
@@ -136,7 +137,7 @@ class SQLiteReplayStore:
         ).fetchone()
         if table is None:
             raise sqlite3.DatabaseError("Integrity failure: consumed_approvals table missing")
-        normalise_sql = lambda value: re.sub(r"\\s+", " ", value).strip().upper()
+        normalise_sql = lambda value: re.sub(r"\s+", " ", value).strip().upper()
         if normalise_sql(table[0]) != normalise_sql(cls._TABLE_SQL):
             raise sqlite3.DatabaseError("Integrity failure: approval table definition altered")
         columns = db.execute("PRAGMA table_xinfo(consumed_approvals)").fetchall()
@@ -194,6 +195,69 @@ class SQLiteReplayStore:
         """Compatibility helper; identity strings are never used for v2 integrity."""
         return [f"{r['key_id']}:{r['nonce']}" for r in self._get_all_rows(db_conn)]
 
+    def _lookup_nonce_locked(self, key_id: str, nonce: str) -> str | None:
+        """Return the stored transaction digest for a nonce after full integrity verification."""
+        with contextlib.closing(self._connect()) as db:
+            self._validate_schema(db)
+            rows = self._get_all_rows(db)
+            counter = self.sidecar.load_and_verify(rows)
+            if counter < self._counter:
+                raise sqlite3.IntegrityError(
+                    "Persistence integrity failure: running approval store detected counter rollback"
+                )
+            self._counter = counter
+            matches = [
+                row for row in rows
+                if row["key_id"] == key_id and row["nonce"] == nonce
+            ]
+            if len(matches) > 1:
+                raise sqlite3.IntegrityError("Persistence integrity failure: duplicate approval identity")
+            return matches[0]["transaction_digest"] if matches else None
+
+    def _nonce_exists_locked(self, key_id: str, nonce: str) -> bool:
+        return self._lookup_nonce_locked(key_id, nonce) is not None
+
+    def reconcile_pending(self, ledger: Any) -> dict[str, int]:
+        """Resolve crash-interrupted PENDING records against the authenticated nonce store.
+
+        A matching durable nonce row becomes COMMITTED; an absent row becomes ABORTED.
+        Missing identity fields or any store-integrity uncertainty remain
+        RECONCILIATION_REQUIRED and never become an approval.
+        """
+        counts = {"committed": 0, "aborted": 0, "required": 0, "already_terminal": 0}
+        terminal = {"COMMITTED", "ABORTED", "RECONCILIATION_REQUIRED", "DENIED", "REPLAY_REJECTED", "REJECTED"}
+        with self._exclusive_lock():
+            for pending in ledger.records:
+                if pending.approval_state != "PENDING":
+                    continue
+                records_now = ledger.records
+                if any(
+                    later.seq > pending.seq
+                    and later.approval_key_id == pending.approval_key_id
+                    and later.approval_nonce == pending.approval_nonce
+                    and later.approval_state in terminal
+                    for later in records_now
+                ):
+                    counts["already_terminal"] += 1
+                    continue
+                if not pending.approval_key_id or not pending.approval_nonce or not pending.permit_digest:
+                    ledger.append_transition(pending, "RECONCILIATION_REQUIRED")
+                    counts["required"] += 1
+                    continue
+                stored_digest = self._lookup_nonce_locked(
+                    pending.approval_key_id, pending.approval_nonce
+                )
+                if stored_digest is None:
+                    ledger.append_transition(pending, "ABORTED")
+                    counts["aborted"] += 1
+                elif hmac.compare_digest(stored_digest, pending.permit_digest):
+                    ledger.append_transition(pending, "COMMITTED")
+                    counts["committed"] += 1
+                else:
+                    ledger.append_transition(pending, "RECONCILIATION_REQUIRED")
+                    counts["required"] += 1
+        return counts
+
     def consume(self, key_id: str, nonce: str, digest: str) -> bool:
         if not all(isinstance(v, str) and v for v in (key_id, nonce, digest)):
             raise ValueError("key_id, nonce and digest must be non-empty strings")
@@ -245,6 +309,9 @@ class SQLiteReplayStore:
         permitted_delta: float,
         verdict: str,
         authority: Any = None,
+        target_id: str = "",
+        scope: str = "",
+        requester_proof_digest: str = "",
     ) -> str:
         import hashlib
         import json
@@ -256,6 +323,9 @@ class SQLiteReplayStore:
             "root_principal": str(authority.root_principal) if authority is not None else "UNBOUND",
             "requester_id": str(authority.requester_id) if authority is not None else "UNBOUND",
             "chain_digest": str(authority.chain_digest) if authority is not None else "0" * 64,
+            "target_id": target_id,
+            "scope": scope,
+            "requester_proof_digest": requester_proof_digest,
         }, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -263,22 +333,68 @@ class SQLiteReplayStore:
         self, key_id: str, nonce: str, transaction_digest: str, envelope: Any,
         ledger: Any = None, action_id: str | None = None,
         proposed_delta: float = 0.0, authority: Any = None,
+        target_id: str | None = None, scope: str | None = None,
+        requester_proof: RequesterActionProof | None = None,
     ) -> tuple[bool, str]:
+        action_id_value = action_id or f"{key_id}:{nonce}"
+        permitted = envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED")
+        proof_digest = ""
+        proof_error = None
+        if permitted:
+            if not target_id or not scope or authority is None or requester_proof is None:
+                proof_error = "Requester action proof, target, scope, and verified authority are required"
+            else:
+                try:
+                    proof_digest = verify_requester_action(
+                        requester_proof, authority,
+                        key_id=key_id, nonce=nonce,
+                        transaction_digest=transaction_digest,
+                        action_id=action_id_value, target_id=target_id, scope=scope,
+                        proposed_delta=proposed_delta,
+                    )
+                except (ValueError, TypeError) as exc:
+                    proof_error = str(exc)
+
         bound_digest = self.bind_envelope_digest(
             transaction_digest, envelope.alpha, envelope.permitted_delta,
             envelope.verdict.value, authority,
+            target_id=target_id or "", scope=scope or "",
+            requester_proof_digest=proof_digest,
         )
-        if envelope.verdict.value not in ("PERMIT_FULL", "PERMIT_ATTENUATED"):
+        record_args = {
+            "action_id": action_id_value,
+            "permit_digest": bound_digest,
+            "proposed_delta": proposed_delta,
+            "envelope": envelope,
+            "authority": authority,
+            "approval_context": {
+                "key_id": key_id,
+                "nonce": nonce,
+                "transaction_digest": bound_digest,
+                "target_id": target_id or "",
+                "scope": scope or "",
+                "requester_proof_digest": proof_digest,
+            },
+        }
+        if not permitted or proof_error is not None:
             if ledger is not None:
-                ledger.append(
-                    action_id=action_id or f"{key_id}:{nonce}", permit_digest=bound_digest,
-                    proposed_delta=proposed_delta, envelope=envelope, authority=authority,
-                )
+                ledger.append(**record_args, approval_state="DENIED")
             return False, bound_digest
-        accepted = self.consume(key_id, nonce, bound_digest)
-        if accepted and ledger is not None:
-            ledger.append(
-                action_id=action_id or f"{key_id}:{nonce}", permit_digest=bound_digest,
-                proposed_delta=proposed_delta, envelope=envelope, authority=authority,
-            )
-        return accepted, bound_digest
+
+        if ledger is None:
+            return self.consume(key_id, nonce, bound_digest), bound_digest
+
+        # Serialize the ledger prepare and nonce consume under the same writer lock.
+        # If the process dies or final evidence publication fails, PENDING remains
+        # an explicit UNKNOWN state; execution must require a COMMITTED record.
+        with self._exclusive_lock():
+            if self._nonce_exists_locked(key_id, nonce):
+                ledger.append(**record_args, approval_state="REPLAY_REJECTED")
+                return False, bound_digest
+            ledger.append(**record_args, approval_state="PENDING")
+            accepted = self._consume_locked(key_id, nonce, bound_digest)
+            if not accepted:
+                ledger.append(**record_args, approval_state="REJECTED")
+                return False, bound_digest
+            ledger.append(**record_args, approval_state="COMMITTED")
+            return True, bound_digest

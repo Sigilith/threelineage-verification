@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
+from harnesses.approval_fixtures import create_action_proof
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
 
@@ -39,12 +40,18 @@ def run_adv_004_elastic_pipeline() -> str:
     db_path = Path.cwd() / "guardian_elastic.db"
     ledger_path = Path.cwd() / "traceguard_elastic.jsonl"
 
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     store = SQLiteReplayStore.initialize_store(db_path)
     ledger = TraceGuardLedger(ledger_path)
 
     print("[*] Stage 1: Evaluating destabilizing drift inside headroom (PERMIT_ATTENUATED)...")
     env_atten = engine.evaluate(current_state=0.78, proposed_delta=0.04, recent_deltas=[0.02, 0.02])
+    authority_1, proof_1 = create_action_proof(
+        key_id="grid-node-01", nonce="nonce-elastic-001",
+        transaction_digest="tx-digest-001", action_id="act-001",
+        target_id="grid-node-01", scope="grid.setpoint.adjust",
+        proposed_delta=0.04,
+    )
     accepted_1, digest_1 = store.consume_attenuated(
         key_id="grid-node-01",
         nonce="nonce-elastic-001",
@@ -53,20 +60,38 @@ def run_adv_004_elastic_pipeline() -> str:
         ledger=ledger,
         action_id="act-001",
         proposed_delta=0.04,
+        authority=authority_1,
+        target_id="grid-node-01",
+        scope="grid.setpoint.adjust",
+        requester_proof=proof_1,
+    )
+    authority_replay, proof_replay = create_action_proof(
+        key_id="grid-node-01", nonce="nonce-elastic-001",
+        transaction_digest="tx-digest-001", action_id="act-001-replay",
+        target_id="grid-node-01", scope="grid.setpoint.adjust",
+        proposed_delta=0.04,
     )
     replay_blocked = not store.consume_attenuated(
         key_id="grid-node-01",
         nonce="nonce-elastic-001",
         transaction_digest="tx-digest-001",
         envelope=env_atten,
+        ledger=None,
+        action_id="act-001-replay",
+        proposed_delta=0.04,
+        authority=authority_replay,
+        target_id="grid-node-01",
+        scope="grid.setpoint.adjust",
+        requester_proof=proof_replay,
     )[0]
     stage1_ok = (
         env_atten.verdict == GovernanceVerdict.PERMIT_ATTENUATED
         and 0.20 <= env_atten.alpha < 1.0
         and accepted_1 is True
         and replay_blocked is True
-        and len(ledger.records) == 1
-        and ledger.records[0].permit_digest == digest_1
+        and len(ledger.records) == 2
+        and ledger.records[-1].approval_state == "COMMITTED"
+        and ledger.records[-1].permit_digest == digest_1
     )
     print(f"[+] Stage 1 complete: alpha={env_atten.alpha}, replay_blocked={replay_blocked}")
 
@@ -85,7 +110,8 @@ def run_adv_004_elastic_pipeline() -> str:
         env_hold.verdict == GovernanceVerdict.HOLD_ESCALATE
         and env_hold.permitted_delta == 0.0
         and accepted_2 is False
-        and len(ledger.records) == 2
+        and len(ledger.records) == 3
+        and ledger.records[-1].approval_state == "DENIED"
     )
     print(f"[+] Stage 2 complete: verdict={env_hold.verdict.value}, permit_consumed={accepted_2}")
 
@@ -104,7 +130,8 @@ def run_adv_004_elastic_pipeline() -> str:
         env_fc.verdict == GovernanceVerdict.FAIL_CLOSED
         and env_fc.permitted_delta == 0.0
         and accepted_3 is False
-        and len(ledger.records) == 3
+        and len(ledger.records) == 4
+        and ledger.records[-1].approval_state == "DENIED"
     )
     print(f"[+] Stage 3 complete: verdict={env_fc.verdict.value}, permit_consumed={accepted_3}")
 

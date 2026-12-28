@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
 from core.identity import DelegationChainVerifier, sign_delegation_link
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
+from harnesses.approval_fixtures import create_action_proof
 from core.transaction_authorization import SQLiteReplayStore
 
 
@@ -52,7 +53,7 @@ def run_adv_005_delegation_chain() -> str:
         "rogue-actor": rogue_priv.public_key(),
     }
     verifier = DelegationChainVerifier(registry, trusted_roots=("cni-ops-root",))
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     store = SQLiteReplayStore.initialize_store(Path.cwd() / "guardian_delegation.db")
     ledger_path = Path.cwd() / "traceguard_delegation.jsonl"
     ledger = TraceGuardLedger(ledger_path)
@@ -80,6 +81,18 @@ def run_adv_005_delegation_chain() -> str:
     )
     authority = verifier.verify([hop1, hop2], required_scope="setpoint.trim", now=now)
     env = engine.evaluate(current_state=0.46, proposed_delta=0.02, max_alpha_cap=authority.effective_alpha_cap)
+    action_authority, action_proof = create_action_proof(
+        key_id="substation-orchestrator",
+        nonce="nonce-del-001",
+        transaction_digest="tx-del-001",
+        action_id="act-del-001",
+        target_id="substation-setpoint-01",
+        scope="setpoint.trim",
+        proposed_delta=0.02,
+        authority=authority,
+        requester_private_key=agent_priv,
+        now=now,
+    )
     accepted, digest = store.consume_attenuated(
         key_id="substation-orchestrator",
         nonce="nonce-del-001",
@@ -88,7 +101,10 @@ def run_adv_005_delegation_chain() -> str:
         ledger=ledger,
         action_id="act-del-001",
         proposed_delta=0.02,
-        authority=authority,
+        authority=action_authority,
+        target_id="substation-setpoint-01",
+        scope="setpoint.trim",
+        requester_proof=action_proof,
     )
     rec = ledger.records[0]
     stage1_ok = (

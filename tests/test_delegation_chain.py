@@ -9,6 +9,8 @@ from core.identity import DelegationChainVerifier, sign_delegation_link
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
+import time
 
 
 def _build_fixture_keys():
@@ -26,8 +28,8 @@ def _build_fixture_keys():
 
 
 def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_path) -> None:
-    root_priv, orch_priv, _, _, registry = _build_fixture_keys()
-    now = 1_795_000_000.0
+    root_priv, orch_priv, agent_priv, _, registry = _build_fixture_keys()
+    now = time.time()
 
     # Hop 1: ops-director delegates to grid-orchestrator with max_alpha_cap=0.75
     hop1 = sign_delegation_link(
@@ -61,7 +63,7 @@ def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_pat
     assert authority.effective_alpha_cap == 0.60
 
     # Sigilith evaluates a nominal action that would otherwise get alpha=1.0 -> capped to 0.60
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     env = engine.evaluate(
         current_state=0.46,
         proposed_delta=0.02,
@@ -74,6 +76,13 @@ def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_pat
     # Guardian binds permit to delegation chain and records non-repudiable TraceGuard entry
     store = SQLiteReplayStore.initialize_store(tmp_path / "guardian.db")
     ledger = TraceGuardLedger(tmp_path / "traceguard.jsonl")
+    action_authority, action_proof = create_action_proof(
+        key_id="grid-orchestrator", nonce="n-delegated-001",
+        transaction_digest="tx-setpoint-99", action_id="act-delegated-001",
+        target_id="substation-setpoint-01", scope="grid.setpoint.adjust",
+        proposed_delta=0.02, authority=authority,
+        requester_private_key=agent_priv, now=now,
+    )
     ok, _ = store.consume_attenuated(
         key_id="grid-orchestrator",
         nonce="n-delegated-001",
@@ -82,7 +91,10 @@ def test_valid_multi_hop_delegation_bounds_alpha_and_records_attribution(tmp_pat
         ledger=ledger,
         action_id="act-delegated-001",
         proposed_delta=0.02,
-        authority=authority,
+        authority=action_authority,
+        target_id="substation-setpoint-01",
+        scope="grid.setpoint.adjust",
+        requester_proof=action_proof,
     )
     assert ok is True
     rec = ledger.records[0]

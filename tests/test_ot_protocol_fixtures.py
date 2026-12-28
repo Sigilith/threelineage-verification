@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from adapters.ot.boundary import NonActuatingOTBoundaryAdapter, OTTelemetryFrame
+from core.sigilith import SigilithAutonomyEngine
 from core.sigilith import GovernanceVerdict
 
 
@@ -66,7 +67,7 @@ def test_ot_protocol_fixture_replay(
     expected_verdict: GovernanceVerdict,
     expected_permitted: bool,
 ) -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
     decision = adapter.evaluate_proposal(frame, proposed_delta=proposed_delta, recent_deltas=recent_deltas)
 
     assert decision.non_actuating_only is True
@@ -79,7 +80,7 @@ def test_ot_protocol_fixture_replay(
 
 
 def test_ot_protocol_fixtures_stale_drift_and_delegation_cap() -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
 
     opcua_dropped = OTTelemetryFrame(
         protocol="OPC-UA",

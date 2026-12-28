@@ -12,6 +12,7 @@ from core.identity import DelegationChainVerifier, sign_delegation_link
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
 
 
 NOW = 1_795_000_000.0
@@ -30,7 +31,7 @@ def _frame(state: float, *, quality_good: bool = True, sis_trip: bool = False) -
 
 
 def test_pressure_scenario_attenuates_then_holds_and_fails_closed() -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
 
     nominal = adapter.evaluate_proposal(_frame(0.46), proposed_delta=0.02)
     assert nominal.non_actuating_only is True
@@ -94,7 +95,7 @@ def test_verified_delegation_cap_limits_effective_permitted_delta() -> None:
     verifier = DelegationChainVerifier(registry, trusted_roots=("operations-root",))
     authority = verifier.verify([root_link, agent_link], required_scope=SCOPE, now=NOW)
 
-    envelope = SigilithAutonomyEngine().evaluate(
+    envelope = SigilithAutonomyEngine(max_step_delta=0.10).evaluate(
         current_state=0.46,
         proposed_delta=0.02,
         max_alpha_cap=authority.effective_alpha_cap,
@@ -138,7 +139,7 @@ def test_delegation_authority_escalation_is_rejected() -> None:
 
 
 def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path) -> None:
-    envelope = SigilithAutonomyEngine().evaluate(
+    envelope = SigilithAutonomyEngine(max_step_delta=0.10).evaluate(
         current_state=0.78,
         proposed_delta=0.04,
         recent_deltas=[0.02, 0.02],
@@ -149,6 +150,12 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
     ledger_path = tmp_path / "traceguard.jsonl"
     ledger = TraceGuardLedger(ledger_path)
 
+    authority_1, proof_1 = create_action_proof(
+        key_id="setpoint-agent", nonce="scenario-nonce-001",
+        transaction_digest="synthetic-transaction-001",
+        action_id="scenario-action-001", target_id="synthetic-setpoint-01",
+        scope=SCOPE, proposed_delta=0.04,
+    )
     first, _ = store.consume_attenuated(
         key_id="setpoint-agent",
         nonce="scenario-nonce-001",
@@ -157,6 +164,16 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
         ledger=ledger,
         action_id="scenario-action-001",
         proposed_delta=0.04,
+        authority=authority_1,
+        target_id="synthetic-setpoint-01",
+        scope=SCOPE,
+        requester_proof=proof_1,
+    )
+    authority_replay, proof_replay = create_action_proof(
+        key_id="setpoint-agent", nonce="scenario-nonce-001",
+        transaction_digest="synthetic-transaction-001",
+        action_id="scenario-action-001-replay", target_id="synthetic-setpoint-01",
+        scope=SCOPE, proposed_delta=0.04,
     )
     replay, _ = store.consume_attenuated(
         key_id="setpoint-agent",
@@ -166,13 +183,17 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
         ledger=ledger,
         action_id="scenario-action-001-replay",
         proposed_delta=0.04,
+        authority=authority_replay,
+        target_id="synthetic-setpoint-01",
+        scope=SCOPE,
+        requester_proof=proof_replay,
     )
     assert first is True
     assert replay is False
-    assert len(ledger.records) == 1
+    assert [r.approval_state for r in ledger.records] == ["PENDING", "COMMITTED", "REPLAY_REJECTED"]
 
     reloaded = TraceGuardLedger(ledger_path)
-    assert len(reloaded.records) == 1
+    assert len(reloaded.records) == 3
     assert reloaded.records[0].permitted_delta == pytest.approx(envelope.permitted_delta)
 
     rows = [json.loads(line) for line in ledger_path.read_text(encoding="utf-8").splitlines()]

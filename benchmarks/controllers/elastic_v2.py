@@ -5,7 +5,8 @@ from __future__ import annotations
 from benchmarks.types import Decision, StepInput, Verdict
 from core.sigilith import SigilithAutonomyEngine
 
-_ENGINE = SigilithAutonomyEngine()
+# Synthetic benchmark-only envelope. This is not an operational approval.
+_ENGINE = SigilithAutonomyEngine(max_step_delta=1.0)
 
 
 def elastic_v2_controller(history: list[StepInput], current: StepInput) -> Decision:

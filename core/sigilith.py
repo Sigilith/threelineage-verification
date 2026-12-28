@@ -55,15 +55,32 @@ class SigilithAutonomyEngine:
         drift_window: int = 8,
         drift_scale: float = 0.24,
         noise_scale: float = 0.15,
+        max_step_delta: float | None = None,
     ) -> None:
-        if not (nominal_state <= headroom_floor < hard_bound):
-            raise ValueError("Invalid safety envelope bounds: require nominal <= floor < hard_bound")
-        self.nominal_state = nominal_state
-        self.headroom_floor = headroom_floor
-        self.hard_bound = hard_bound
+        bounds = (nominal_state, headroom_floor, hard_bound, drift_scale, noise_scale)
+        if not all(math.isfinite(value) for value in bounds):
+            raise ValueError("Invalid safety envelope: all bounds and scales must be finite")
+        if not (0.0 <= nominal_state <= headroom_floor < hard_bound <= 1.0):
+            raise ValueError(
+                "Invalid safety envelope bounds: require 0 <= nominal <= floor < hard_bound <= 1"
+            )
+        if type(drift_window) is not int or drift_window < 1:
+            raise ValueError("drift_window must be a positive integer")
+        if drift_scale <= 0.0 or noise_scale <= 0.0:
+            raise ValueError("drift_scale and noise_scale must be positive")
+        if max_step_delta is not None and (
+            not math.isfinite(max_step_delta) or max_step_delta <= 0.0
+        ):
+            raise ValueError("max_step_delta must be finite and positive when configured")
+        self.nominal_state = float(nominal_state)
+        self.headroom_floor = float(headroom_floor)
+        self.hard_bound = float(hard_bound)
         self.drift_window = drift_window
-        self.drift_scale = drift_scale
-        self.noise_scale = noise_scale
+        self.drift_scale = float(drift_scale)
+        self.noise_scale = float(noise_scale)
+        # No universal operational step limit is assumed. Without an explicitly
+        # configured, owner-approved bound, every non-zero proposal fails closed.
+        self.max_step_delta = None if max_step_delta is None else float(max_step_delta)
 
     @staticmethod
     def _apply_delegation_cap(
@@ -112,6 +129,8 @@ class SigilithAutonomyEngine:
             or not math.isfinite(current_state)
             or not math.isfinite(proposed_delta)
             or not math.isfinite(sensor_noise)
+            or sensor_noise < 0.0
+            or any(not math.isfinite(value) for value in recent_deltas)
         ):
             return AutonomyEnvelope(
                 verdict=GovernanceVerdict.FAIL_CLOSED,
@@ -122,6 +141,28 @@ class SigilithAutonomyEngine:
                 permitted_delta=0.0,
                 reason="AXIOMOS_STATE_CORRUPT",
             )
+
+        if proposed_delta != 0.0:
+            if self.max_step_delta is None:
+                return AutonomyEnvelope(
+                    verdict=GovernanceVerdict.FAIL_CLOSED,
+                    alpha=0.0,
+                    headroom_pressure=1.0,
+                    sequence_drift=0.0,
+                    action_direction="STEP_LIMIT_UNAVAILABLE",
+                    permitted_delta=0.0,
+                    reason="AXIOMOS_STEP_DELTA_LIMIT_UNAVAILABLE",
+                )
+            if abs(proposed_delta) > self.max_step_delta:
+                return AutonomyEnvelope(
+                    verdict=GovernanceVerdict.FAIL_CLOSED,
+                    alpha=0.0,
+                    headroom_pressure=1.0,
+                    sequence_drift=0.0,
+                    action_direction="STEP_LIMIT_EXCEEDED",
+                    permitted_delta=0.0,
+                    reason="AXIOMOS_STEP_DELTA_LIMIT_EXCEEDED",
+                )
 
         if current_state >= self.hard_bound:
             return AutonomyEnvelope(
