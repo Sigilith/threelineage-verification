@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import hmac
 import json
 import os
 from pathlib import Path
@@ -18,6 +19,16 @@ from typing import Any
 from core.sigilith import AutonomyEnvelope
 
 GENESIS_HASH = "0" * 64
+
+
+def _traceguard_secret() -> bytes:
+    value = os.environ.get("TRACEGUARD_HMAC_SECRET")
+    if not value:
+        raise ValueError("TRACEGUARD_HMAC_SECRET is required; no fallback secret is permitted")
+    secret = value.encode("utf-8")
+    if len(secret) < 32:
+        raise ValueError("TRACEGUARD_HMAC_SECRET must contain at least 32 UTF-8 bytes")
+    return secret
 
 
 @dataclass(frozen=True)
@@ -42,6 +53,7 @@ class TraceGuardRecord:
     chain_digest: str
     prev_hash: str
     entry_hash: str
+    approval_state: str = "RECORDED"
 
 
 class TraceGuardLedger:
@@ -50,6 +62,7 @@ class TraceGuardLedger:
     def __init__(self, ledger_path: str | Path) -> None:
         self.path = Path(ledger_path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._secret = _traceguard_secret()
         self._records: list[TraceGuardRecord] = []
         if self.path.exists():
             self._load_and_verify()
@@ -74,13 +87,22 @@ class TraceGuardLedger:
                 raise ValueError(f"TraceGuard integrity failure: invalid schema at line {idx}")
 
             recorded_hash = obj["entry_hash"]
-            unsigned = {k: v for k, v in obj.items() if k != "entry_hash"}
+            recorded_hmac = obj.get("entry_hmac")
+            unsigned = {k: v for k, v in obj.items() if k not in ("entry_hash", "entry_hmac")}
             if unsigned.get("seq") != idx or unsigned.get("prev_hash") != expected_prev:
                 raise ValueError(f"TraceGuard integrity failure: broken sequence/prev_hash at line {idx}")
 
             actual_hash = self._compute_entry_hash(unsigned)
-            if actual_hash != recorded_hash:
+            if not isinstance(recorded_hash, str) or not hmac.compare_digest(actual_hash, recorded_hash):
                 raise ValueError(f"TraceGuard integrity failure: hash mismatch at line {idx}")
+            authenticated = dict(unsigned, entry_hash=recorded_hash)
+            expected_hmac = hmac.new(
+                self._secret,
+                json.dumps(authenticated, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest()
+            if not isinstance(recorded_hmac, str) or not hmac.compare_digest(expected_hmac, recorded_hmac):
+                raise ValueError(f"TraceGuard integrity failure: HMAC authentication failure at line {idx}")
 
             loaded.append(
                 TraceGuardRecord(
@@ -102,6 +124,7 @@ class TraceGuardLedger:
                     chain_digest=str(unsigned.get("chain_digest", GENESIS_HASH)),
                     prev_hash=str(unsigned["prev_hash"]),
                     entry_hash=str(recorded_hash),
+                    approval_state=str(unsigned.get("approval_state", "RECORDED")),
                 )
             )
             expected_prev = actual_hash
@@ -124,8 +147,11 @@ class TraceGuardLedger:
         envelope: AutonomyEnvelope,
         timestamp: float | None = None,
         authority: Any = None,
+        approval_state: str = "RECORDED",
     ) -> TraceGuardRecord:
         """Append a cryptographically chained autonomy and delegation attribution record."""
+        if approval_state not in {"RECORDED", "PENDING", "COMMITTED", "DENIED", "REPLAY_REJECTED", "REJECTED"}:
+            raise ValueError("Invalid TraceGuard approval_state")
         seq = len(self._records)
         ts = float(timestamp) if timestamp is not None else time.time()
         prev_hash = self.head_hash
@@ -151,10 +177,17 @@ class TraceGuardLedger:
             "requester_id": requester_id,
             "delegation_depth": delegation_depth,
             "chain_digest": chain_digest,
+            "approval_state": approval_state,
             "prev_hash": prev_hash,
         }
         entry_hash = self._compute_entry_hash(unsigned)
-        full_entry = dict(unsigned, entry_hash=entry_hash)
+        authenticated = dict(unsigned, entry_hash=entry_hash)
+        entry_hmac = hmac.new(
+            self._secret,
+            json.dumps(authenticated, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8"),
+            hashlib.sha256,
+        ).hexdigest()
+        full_entry = dict(authenticated, entry_hmac=entry_hmac)
 
         with open(self.path, "a", encoding="utf-8") as fh:
             fh.write(json.dumps(full_entry, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n")
@@ -180,6 +213,7 @@ class TraceGuardLedger:
             chain_digest=chain_digest,
             prev_hash=prev_hash,
             entry_hash=entry_hash,
+            approval_state=approval_state,
         )
         self._records.append(rec)
         return rec
