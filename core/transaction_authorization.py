@@ -194,12 +194,68 @@ class SQLiteReplayStore:
         """Compatibility helper; identity strings are never used for v2 integrity."""
         return [f"{r['key_id']}:{r['nonce']}" for r in self._get_all_rows(db_conn)]
 
-    def _nonce_exists_locked(self, key_id: str, nonce: str) -> bool:
+    def _lookup_nonce_locked(self, key_id: str, nonce: str) -> str | None:
+        """Return the stored transaction digest for a nonce after full integrity verification."""
         with contextlib.closing(self._connect()) as db:
             self._validate_schema(db)
             rows = self._get_all_rows(db)
-            self.sidecar.load_and_verify(rows)
-            return any(row["key_id"] == key_id and row["nonce"] == nonce for row in rows)
+            counter = self.sidecar.load_and_verify(rows)
+            if counter < self._counter:
+                raise sqlite3.IntegrityError(
+                    "Persistence integrity failure: running approval store detected counter rollback"
+                )
+            self._counter = counter
+            matches = [
+                row for row in rows
+                if row["key_id"] == key_id and row["nonce"] == nonce
+            ]
+            if len(matches) > 1:
+                raise sqlite3.IntegrityError("Persistence integrity failure: duplicate approval identity")
+            return matches[0]["transaction_digest"] if matches else None
+
+    def _nonce_exists_locked(self, key_id: str, nonce: str) -> bool:
+        return self._lookup_nonce_locked(key_id, nonce) is not None
+
+    def reconcile_pending(self, ledger: Any) -> dict[str, int]:
+        """Resolve crash-interrupted PENDING records against the authenticated nonce store.
+
+        A matching durable nonce row becomes COMMITTED; an absent row becomes ABORTED.
+        Missing identity fields or any store-integrity uncertainty remain
+        RECONCILIATION_REQUIRED and never become an approval.
+        """
+        counts = {"committed": 0, "aborted": 0, "required": 0, "already_terminal": 0}
+        terminal = {"COMMITTED", "ABORTED", "RECONCILIATION_REQUIRED", "DENIED", "REPLAY_REJECTED", "REJECTED"}
+        with self._exclusive_lock():
+            for pending in ledger.records:
+                if pending.approval_state != "PENDING":
+                    continue
+                records_now = ledger.records
+                if any(
+                    later.seq > pending.seq
+                    and later.approval_key_id == pending.approval_key_id
+                    and later.approval_nonce == pending.approval_nonce
+                    and later.approval_state in terminal
+                    for later in records_now
+                ):
+                    counts["already_terminal"] += 1
+                    continue
+                if not pending.approval_key_id or not pending.approval_nonce or not pending.permit_digest:
+                    ledger.append_transition(pending, "RECONCILIATION_REQUIRED")
+                    counts["required"] += 1
+                    continue
+                stored_digest = self._lookup_nonce_locked(
+                    pending.approval_key_id, pending.approval_nonce
+                )
+                if stored_digest is None:
+                    ledger.append_transition(pending, "ABORTED")
+                    counts["aborted"] += 1
+                elif hmac.compare_digest(stored_digest, pending.permit_digest):
+                    ledger.append_transition(pending, "COMMITTED")
+                    counts["committed"] += 1
+                else:
+                    ledger.append_transition(pending, "RECONCILIATION_REQUIRED")
+                    counts["required"] += 1
+        return counts
 
     def consume(self, key_id: str, nonce: str, digest: str) -> bool:
         if not all(isinstance(v, str) and v for v in (key_id, nonce, digest)):
@@ -281,6 +337,13 @@ class SQLiteReplayStore:
             "proposed_delta": proposed_delta,
             "envelope": envelope,
             "authority": authority,
+            "approval_context": {
+                "key_id": key_id,
+                "nonce": nonce,
+                "transaction_digest": bound_digest,
+                "target_id": "",
+                "scope": "",
+            },
         }
         permitted = envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED")
         if not permitted:
