@@ -87,8 +87,8 @@
     },
     {
       "path": "benchmarks/controllers/elastic_v2.py",
-      "sha256": "669858a3ef6eb84bc318ea295abfa0e3ab08c8fdcdc8da790cd1b638d6d8c282",
-      "size_bytes": 936
+      "sha256": "2ef4accb458e7261748d91a2a59cf951d0ba7d98585655ff4ab4e71c02a1c9a4",
+      "size_bytes": 1028
     },
     {
       "path": "benchmarks/generate_bundle.py",
