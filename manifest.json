@@ -307,8 +307,8 @@
     },
     {
       "path": "harnesses/ADV-004-ELASTIC-PIPELINE.py",
-      "sha256": "3d45b4934420573f10960e51e8fb6ea671f70e81f81ca93a805964328df69241",
-      "size_bytes": 5789
+      "sha256": "32b7f69d0c085c2bcc8168bd45d8b8d9cf7a3b282ed59410be0ef222935ee76e",
+      "size_bytes": 5967
     },
     {
       "path": "harnesses/ADV-005-DELEGATION-CHAIN.py",
