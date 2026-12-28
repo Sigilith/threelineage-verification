@@ -80,9 +80,19 @@ def sign_delegation_link(
     prev_link_hash: str = GENESIS_CHAIN_HASH,
 ) -> DelegationLink:
     """Create an Ed25519-signed DelegationLink."""
+    if not isinstance(issuer, str) or not issuer.strip():
+        raise ValueError("issuer must be a non-empty principal identifier")
+    if not isinstance(subject, str) or not subject.strip():
+        raise ValueError("subject must be a non-empty principal identifier")
     if not (0.0 < max_alpha_cap <= 1.0) or not math.isfinite(max_alpha_cap):
         raise ValueError("max_alpha_cap must be finite and within (0.0, 1.0]")
+    if not (math.isfinite(issued_at) and math.isfinite(expires_at)) or expires_at <= issued_at:
+        raise ValueError("delegation validity window must be finite and expires_at > issued_at")
+    if not isinstance(prev_link_hash, str) or len(prev_link_hash) != 64:
+        raise ValueError("prev_link_hash must be a 64-character SHA-256 digest")
     normalized_scopes = tuple(sorted(set(allowed_scopes)))
+    if not normalized_scopes or any(not isinstance(scope, str) or not scope.strip() for scope in normalized_scopes):
+        raise ValueError("allowed_scopes must contain non-empty scope identifiers")
     unsigned = {
         "issuer": issuer,
         "subject": subject,
@@ -131,8 +141,12 @@ class DelegationChainVerifier:
         """
         if not links:
             raise ValueError("Delegation failure: empty delegation chain")
+        if not isinstance(required_scope, str) or not required_scope.strip():
+            raise ValueError("Delegation failure: required_scope must be non-empty")
 
         check_time = float(now) if now is not None else time.time()
+        if not math.isfinite(check_time):
+            raise ValueError("Delegation failure: verification time must be finite")
         first = links[0]
         if first.issuer not in self.trusted_roots:
             raise ValueError(f"Delegation failure: untrusted root principal '{first.issuer}'")
@@ -146,6 +160,16 @@ class DelegationChainVerifier:
         path: list[str] = [first.issuer]
 
         for idx, link in enumerate(links):
+            if (
+                not isinstance(link.issuer, str) or not link.issuer.strip()
+                or not isinstance(link.subject, str) or not link.subject.strip()
+                or not link.allowed_scopes
+                or any(not isinstance(scope, str) or not scope.strip() for scope in link.allowed_scopes)
+                or tuple(sorted(set(link.allowed_scopes))) != tuple(link.allowed_scopes)
+            ):
+                raise ValueError(f"Delegation failure: malformed identity or scope fields at hop {idx}")
+            if not isinstance(link.prev_link_hash, str) or len(link.prev_link_hash) != 64:
+                raise ValueError(f"Delegation failure: malformed link digest at hop {idx}")
             if link.issuer != expected_issuer:
                 raise ValueError(
                     f"Delegation failure: broken principal continuity at hop {idx} "
