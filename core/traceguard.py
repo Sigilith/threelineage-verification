@@ -60,6 +60,7 @@ class TraceGuardRecord:
     transaction_digest: str = ""
     target_id: str = ""
     scope: str = ""
+    requester_proof_digest: str = ""
 
 
 class TraceGuardLedger:
@@ -136,6 +137,7 @@ class TraceGuardLedger:
                     transaction_digest=str(unsigned.get("transaction_digest", "")),
                     target_id=str(unsigned.get("target_id", "")),
                     scope=str(unsigned.get("scope", "")),
+                    requester_proof_digest=str(unsigned.get("requester_proof_digest", "")),
                 )
             )
             expected_prev = actual_hash
@@ -166,7 +168,7 @@ class TraceGuardLedger:
             raise ValueError("Invalid TraceGuard approval_state")
         context = approval_context or {}
         if not isinstance(context, dict) or any(
-            key not in {"key_id", "nonce", "transaction_digest", "target_id", "scope"}
+            key not in {"key_id", "nonce", "transaction_digest", "target_id", "scope", "requester_proof_digest"}
             or not isinstance(value, str)
             for key, value in context.items()
         ):
@@ -176,6 +178,7 @@ class TraceGuardLedger:
         transaction_digest = context.get("transaction_digest", "")
         target_id = context.get("target_id", "")
         scope = context.get("scope", "")
+        requester_proof_digest = context.get("requester_proof_digest", "")
         seq = len(self._records)
         ts = float(timestamp) if timestamp is not None else time.time()
         prev_hash = self.head_hash
@@ -207,6 +210,7 @@ class TraceGuardLedger:
             "transaction_digest": transaction_digest,
             "target_id": target_id,
             "scope": scope,
+            "requester_proof_digest": requester_proof_digest,
             "prev_hash": prev_hash,
         }
         entry_hash = self._compute_entry_hash(unsigned)
@@ -248,6 +252,7 @@ class TraceGuardLedger:
             transaction_digest=transaction_digest,
             target_id=target_id,
             scope=scope,
+            requester_proof_digest=requester_proof_digest,
         )
         self._records.append(rec)
         return rec
@@ -282,5 +287,6 @@ class TraceGuardLedger:
                 "transaction_digest": record.transaction_digest,
                 "target_id": record.target_id,
                 "scope": record.scope,
+                "requester_proof_digest": record.requester_proof_digest,
             },
         )
