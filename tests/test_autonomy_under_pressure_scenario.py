@@ -12,6 +12,7 @@ from core.identity import DelegationChainVerifier, sign_delegation_link
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
 
 
 NOW = 1_795_000_000.0
@@ -149,6 +150,12 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
     ledger_path = tmp_path / "traceguard.jsonl"
     ledger = TraceGuardLedger(ledger_path)
 
+    authority_1, proof_1 = create_action_proof(
+        key_id="setpoint-agent", nonce="scenario-nonce-001",
+        transaction_digest="synthetic-transaction-001",
+        action_id="scenario-action-001", target_id="synthetic-setpoint-01",
+        scope=SCOPE, proposed_delta=0.04,
+    )
     first, _ = store.consume_attenuated(
         key_id="setpoint-agent",
         nonce="scenario-nonce-001",
@@ -157,6 +164,16 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
         ledger=ledger,
         action_id="scenario-action-001",
         proposed_delta=0.04,
+        authority=authority_1,
+        target_id="synthetic-setpoint-01",
+        scope=SCOPE,
+        requester_proof=proof_1,
+    )
+    authority_replay, proof_replay = create_action_proof(
+        key_id="setpoint-agent", nonce="scenario-nonce-001",
+        transaction_digest="synthetic-transaction-001",
+        action_id="scenario-action-001-replay", target_id="synthetic-setpoint-01",
+        scope=SCOPE, proposed_delta=0.04,
     )
     replay, _ = store.consume_attenuated(
         key_id="setpoint-agent",
@@ -166,6 +183,10 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
         ledger=ledger,
         action_id="scenario-action-001-replay",
         proposed_delta=0.04,
+        authority=authority_replay,
+        target_id="synthetic-setpoint-01",
+        scope=SCOPE,
+        requester_proof=proof_replay,
     )
     assert first is True
     assert replay is False
