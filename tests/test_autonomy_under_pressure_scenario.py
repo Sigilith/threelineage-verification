@@ -30,7 +30,7 @@ def _frame(state: float, *, quality_good: bool = True, sis_trip: bool = False) -
 
 
 def test_pressure_scenario_attenuates_then_holds_and_fails_closed() -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
 
     nominal = adapter.evaluate_proposal(_frame(0.46), proposed_delta=0.02)
     assert nominal.non_actuating_only is True
@@ -94,7 +94,7 @@ def test_verified_delegation_cap_limits_effective_permitted_delta() -> None:
     verifier = DelegationChainVerifier(registry, trusted_roots=("operations-root",))
     authority = verifier.verify([root_link, agent_link], required_scope=SCOPE, now=NOW)
 
-    envelope = SigilithAutonomyEngine().evaluate(
+    envelope = SigilithAutonomyEngine(max_step_delta=0.10).evaluate(
         current_state=0.46,
         proposed_delta=0.02,
         max_alpha_cap=authority.effective_alpha_cap,
@@ -138,7 +138,7 @@ def test_delegation_authority_escalation_is_rejected() -> None:
 
 
 def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path) -> None:
-    envelope = SigilithAutonomyEngine().evaluate(
+    envelope = SigilithAutonomyEngine(max_step_delta=0.10).evaluate(
         current_state=0.78,
         proposed_delta=0.04,
         recent_deltas=[0.02, 0.02],
