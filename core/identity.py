@@ -69,6 +69,8 @@ class VerifiedAuthorityContext:
     effective_alpha_cap: float
     chain_digest: str
     requester_public_key: ed25519.Ed25519PublicKey | None = None
+    verified_at: float = 0.0
+    expires_at: float = 0.0
     _verification_marker: object = field(default=None, init=False, repr=False, compare=False)
 
 
@@ -182,6 +184,8 @@ def verify_requester_action(
     if not math.isfinite(check_time) or not (
         math.isfinite(proof.issued_at) and math.isfinite(proof.expires_at)
         and proof.issued_at <= check_time <= proof.expires_at
+        and math.isfinite(authority.verified_at) and math.isfinite(authority.expires_at)
+        and authority.verified_at <= check_time <= authority.expires_at
     ):
         raise ValueError("Requester action proof is expired, not-yet-valid, or has invalid time")
     if authority.requester_public_key is None:
@@ -280,6 +284,7 @@ class DelegationChainVerifier:
 
         expected_prev_hash = GENESIS_CHAIN_HASH
         expected_issuer = first.issuer
+        authority_expires_at = float("inf")
         current_scopes: set[str] | None = None
         current_alpha_cap = 1.0
         path: list[str] = [first.issuer]
@@ -345,6 +350,7 @@ class DelegationChainVerifier:
                 raise ValueError(f"Delegation failure: invalid signature at hop {idx}") from exc
 
             current_alpha_cap = min(current_alpha_cap, float(link.max_alpha_cap))
+            authority_expires_at = min(authority_expires_at, float(link.expires_at))
             expected_prev_hash = link.link_hash()
             expected_issuer = link.subject
             path.append(link.subject)
@@ -365,6 +371,8 @@ class DelegationChainVerifier:
             effective_alpha_cap=round(current_alpha_cap, 6),
             chain_digest=expected_prev_hash,
             requester_public_key=self.key_registry.get(links[-1].subject),
+            verified_at=check_time,
+            expires_at=authority_expires_at,
         )
         object.__setattr__(context, "_verification_marker", _VERIFIED_AUTHORITY_MARKER)
         return context
