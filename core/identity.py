@@ -10,7 +10,7 @@ Proves three enterprise identity invariants before actuation:
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import math
@@ -20,6 +20,7 @@ from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 GENESIS_CHAIN_HASH = "0" * 64
+_VERIFIED_AUTHORITY_MARKER = object()
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,130 @@ class VerifiedAuthorityContext:
     effective_scopes: tuple[str, ...]
     effective_alpha_cap: float
     chain_digest: str
+    requester_public_key: ed25519.Ed25519PublicKey | None = None
+    _verification_marker: object = field(default=None, init=False, repr=False, compare=False)
+
+
+@dataclass(frozen=True)
+class RequesterActionProof:
+    """Requester signature binding one exact proposed action to its authority context."""
+
+    requester_id: str
+    key_id: str
+    nonce: str
+    transaction_digest: str
+    action_id: str
+    target_id: str
+    scope: str
+    proposed_delta: float
+    issued_at: float
+    expires_at: float
+    signature_hex: str
+
+    def unsigned_payload(self) -> dict[str, object]:
+        return {
+            "requester_id": self.requester_id,
+            "key_id": self.key_id,
+            "nonce": self.nonce,
+            "transaction_digest": self.transaction_digest,
+            "action_id": self.action_id,
+            "target_id": self.target_id,
+            "scope": self.scope,
+            "proposed_delta": float(self.proposed_delta),
+            "issued_at": float(self.issued_at),
+            "expires_at": float(self.expires_at),
+        }
+
+    def digest(self) -> str:
+        canonical = json.dumps(
+            dict(self.unsigned_payload(), signature_hex=self.signature_hex),
+            sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        return hashlib.sha256(canonical).hexdigest()
+
+
+def sign_requester_action(
+    private_key: ed25519.Ed25519PrivateKey,
+    *,
+    requester_id: str,
+    key_id: str,
+    nonce: str,
+    transaction_digest: str,
+    action_id: str,
+    target_id: str,
+    scope: str,
+    proposed_delta: float,
+    issued_at: float,
+    expires_at: float,
+) -> RequesterActionProof:
+    """Sign an exact action request with the leaf requester's Ed25519 key."""
+    fields = (requester_id, key_id, nonce, transaction_digest, action_id, target_id, scope)
+    if not all(isinstance(value, str) and value.strip() for value in fields):
+        raise ValueError("Requester action proof fields must be non-empty strings")
+    if not math.isfinite(proposed_delta):
+        raise ValueError("Requester action proposed_delta must be finite")
+    if not (math.isfinite(issued_at) and math.isfinite(expires_at)) or expires_at <= issued_at:
+        raise ValueError("Requester action proof validity window is invalid")
+    unsigned = {
+        "requester_id": requester_id, "key_id": key_id, "nonce": nonce,
+        "transaction_digest": transaction_digest, "action_id": action_id,
+        "target_id": target_id, "scope": scope,
+        "proposed_delta": float(proposed_delta),
+        "issued_at": float(issued_at), "expires_at": float(expires_at),
+    }
+    canonical = json.dumps(unsigned, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    return RequesterActionProof(
+        **unsigned, signature_hex=private_key.sign(canonical).hex()
+    )
+
+
+def verify_requester_action(
+    proof: RequesterActionProof,
+    authority: VerifiedAuthorityContext,
+    *,
+    key_id: str,
+    nonce: str,
+    transaction_digest: str,
+    action_id: str,
+    target_id: str,
+    scope: str,
+    proposed_delta: float,
+    now: float | None = None,
+) -> str:
+    """Verify leaf signature, exact request binding, scope, and proof freshness."""
+    if not isinstance(authority, VerifiedAuthorityContext) or authority._verification_marker is not _VERIFIED_AUTHORITY_MARKER:
+        raise ValueError("Requester proof requires a verifier-issued authority context")
+    if not isinstance(proof, RequesterActionProof):
+        raise ValueError("Requester action proof is required")
+    expected = {
+        "requester_id": authority.requester_id,
+        "key_id": key_id,
+        "nonce": nonce,
+        "transaction_digest": transaction_digest,
+        "action_id": action_id,
+        "target_id": target_id,
+        "scope": scope,
+        "proposed_delta": float(proposed_delta),
+    }
+    actual = proof.unsigned_payload()
+    if any(actual.get(name) != value for name, value in expected.items()):
+        raise ValueError("Requester action proof does not match the exact requested action")
+    if scope not in authority.effective_scopes:
+        raise ValueError("Requester action proof scope is outside verified delegation authority")
+    check_time = float(now) if now is not None else time.time()
+    if not math.isfinite(check_time) or not (
+        math.isfinite(proof.issued_at) and math.isfinite(proof.expires_at)
+        and proof.issued_at <= check_time <= proof.expires_at
+    ):
+        raise ValueError("Requester action proof is expired, not-yet-valid, or has invalid time")
+    if authority.requester_public_key is None:
+        raise ValueError("Verified delegation chain has no trusted leaf requester key")
+    canonical = json.dumps(actual, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    try:
+        authority.requester_public_key.verify(bytes.fromhex(proof.signature_hex), canonical)
+    except (ValueError, InvalidSignature, TypeError) as exc:
+        raise ValueError("Requester action proof signature is invalid") from exc
+    return proof.digest()
 
 
 def sign_delegation_link(
@@ -231,7 +356,7 @@ class DelegationChainVerifier:
                 f"(allowed: {sorted(current_scopes)})"
             )
 
-        return VerifiedAuthorityContext(
+        context = VerifiedAuthorityContext(
             root_principal=first.issuer,
             requester_id=links[-1].subject,
             delegation_path=tuple(path),
@@ -239,4 +364,7 @@ class DelegationChainVerifier:
             effective_scopes=tuple(sorted(current_scopes)),
             effective_alpha_cap=round(current_alpha_cap, 6),
             chain_digest=expected_prev_hash,
+            requester_public_key=self.key_registry.get(links[-1].subject),
         )
+        object.__setattr__(context, "_verification_marker", _VERIFIED_AUTHORITY_MARKER)
+        return context
