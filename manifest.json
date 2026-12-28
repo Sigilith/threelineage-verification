@@ -192,7 +192,7 @@
     },
     {
       "path": "core/identity.py",
-      "sha256": "50749f809067e6e31225901c59e6867a23e09af485367afe23a3cc7743b7cca9",
+      "sha256": "7664508a5830ce7b1afded18ed2be675021dbfb74b21097d3bd81a4436d36aed",
       "size_bytes": 15967
     },
     {
@@ -207,12 +207,12 @@
     },
     {
       "path": "core/traceguard.py",
-      "sha256": "9bb95214a00271fc98b53ed1dad89ef23189e2f9aab9a61750843381405e2ff2",
+      "sha256": "4e0a30f7d967032cfaeace345350914501fca259d77d161fcbfba1433728a3ed",
       "size_bytes": 12521
     },
     {
       "path": "core/transaction_authorization.py",
-      "sha256": "8a3189be1a329164113ccefa299866b957db5cc0eda3bb67d1c47dba3ab08f1d",
+      "sha256": "6f2244e17de3137a95da3a97bb3e36e36139872b9768910fc513d54b4e3e4669",
       "size_bytes": 18951
     },
     {
@@ -247,7 +247,7 @@
     },
     {
       "path": "docs/SAFETY_ENVELOPE_STEP_DELTA_POLICY.md",
-      "sha256": "7339682101b63d150dcc259fe13933a295d5baaf54099cc1162945dfe2ac8e5a",
+      "sha256": "1137d4a527e07c77284154646a3f594c994480cd8f748ba2c2d1b9ca83791686",
       "size_bytes": 5870
     },
     {
@@ -312,27 +312,27 @@
     },
     {
       "path": "harnesses/ADV-004-ELASTIC-PIPELINE.py",
-      "sha256": "8192790eacce3ddbaabfa413b4101528d12db45edd8c29349e5880a70f470540",
+      "sha256": "58d7620e4d353141a5d197991ca9a45b6fb2399ccf135e0d94d734fc5b1d5256",
       "size_bytes": 6971
     },
     {
       "path": "harnesses/ADV-005-DELEGATION-CHAIN.py",
-      "sha256": "0ae10073fb330400ed8d68d4468c305c3b721c58006995ffac9a7896096daf95",
+      "sha256": "2d948fe915a0b50d5492fabec863ca80940594af05496aff779c078af548c9fb",
       "size_bytes": 7505
     },
     {
       "path": "harnesses/__init__.py",
-      "sha256": "3f796116e00106d727a7f3d52c2edba3eaef536c6a922fb16a267bc345788fed",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "size_bytes": 0
     },
     {
       "path": "harnesses/approval_fixtures.py",
-      "sha256": "ae21ef905f8c5055f4bc6e446f5b42fec110e3ad4427e5b8e61b9d4ea0e1df12",
+      "sha256": "47e22ba564a99def2b2f279dd73d46660464499ae18113f31d208a456ea81b69",
       "size_bytes": 2269
     },
     {
       "path": "harnesses/critical_care_resilience.py",
-      "sha256": "0a5095fb3e6cdb70a7a5713840a01ca4a90c5b4eb5d5cbdc40f91b82b55782f4",
+      "sha256": "4b56884f9c913bbdbb3c286384338577e0b330e10a6a18437d90a7fe2cf417d2",
       "size_bytes": 23634
     },
     {
@@ -437,7 +437,7 @@
     },
     {
       "path": "tests/test_autonomy_under_pressure_scenario.py",
-      "sha256": "ac71f2bd6e4e7bceb63ecb10a2f122d903047e06a5a3a924e1e616af16b27e1d",
+      "sha256": "46b25785f26b637e5dfc66e2ea8fc47a55f72474ec9895938fe360cd4ed45a7f",
       "size_bytes": 7983
     },
     {
@@ -452,7 +452,7 @@
     },
     {
       "path": "tests/test_delegation_chain.py",
-      "sha256": "922836ad64e4e7a1f2b744a1f3f884714bbfa2c9b2e3b8aced6d99cd21911e3f",
+      "sha256": "dcde01dada16d0e35f56accbbd3c7a178b56fd37b031661f3256b8c1dd3420b1",
       "size_bytes": 6359
     },
     {
@@ -487,7 +487,7 @@
     },
     {
       "path": "tests/test_pending_reconciliation.py",
-      "sha256": "0f4aa4f014923e5d6a2d9d4832c94981f2b47dcaf0591c080a4c4d45a9ac2f68",
+      "sha256": "72bfeae0c03df13b05d99ecfd81b8d0374516022881137701981e506e8d471f2",
       "size_bytes": 4701
     },
     {
@@ -512,12 +512,12 @@
     },
     {
       "path": "tests/test_requester_action_proof.py",
-      "sha256": "588c8bbe2d0ff4ec78edf60e8312a696af6d6bed766e8e0f7f99512f74afdcf3",
+      "sha256": "4f09e1f0230e47892eeb9ecca34c2873e73efc64d4bb7dddb8dad2a799b476d5",
       "size_bytes": 5042
     },
     {
       "path": "tests/test_sigilith_elastic_runtime.py",
-      "sha256": "901c8d833b0234c54ee63b943d80cae1a0b4125622f458b4c14cf35921619c47",
+      "sha256": "e4cbd5319dea0ecd0f3d7e0436d40e125b8c74e35e623b4acb411c0e01569493",
       "size_bytes": 7842
     },
     {
