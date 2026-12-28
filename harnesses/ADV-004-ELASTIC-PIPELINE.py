@@ -22,6 +22,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
+from harnesses.approval_fixtures import create_action_proof
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
 
@@ -45,6 +46,12 @@ def run_adv_004_elastic_pipeline() -> str:
 
     print("[*] Stage 1: Evaluating destabilizing drift inside headroom (PERMIT_ATTENUATED)...")
     env_atten = engine.evaluate(current_state=0.78, proposed_delta=0.04, recent_deltas=[0.02, 0.02])
+    authority_1, proof_1 = create_action_proof(
+        key_id="grid-node-01", nonce="nonce-elastic-001",
+        transaction_digest="tx-digest-001", action_id="act-001",
+        target_id="grid-node-01", scope="grid.setpoint.adjust",
+        proposed_delta=0.04,
+    )
     accepted_1, digest_1 = store.consume_attenuated(
         key_id="grid-node-01",
         nonce="nonce-elastic-001",
@@ -53,12 +60,29 @@ def run_adv_004_elastic_pipeline() -> str:
         ledger=ledger,
         action_id="act-001",
         proposed_delta=0.04,
+        authority=authority_1,
+        target_id="grid-node-01",
+        scope="grid.setpoint.adjust",
+        requester_proof=proof_1,
+    )
+    authority_replay, proof_replay = create_action_proof(
+        key_id="grid-node-01", nonce="nonce-elastic-001",
+        transaction_digest="tx-digest-001", action_id="act-001-replay",
+        target_id="grid-node-01", scope="grid.setpoint.adjust",
+        proposed_delta=0.04,
     )
     replay_blocked = not store.consume_attenuated(
         key_id="grid-node-01",
         nonce="nonce-elastic-001",
         transaction_digest="tx-digest-001",
         envelope=env_atten,
+        ledger=ledger,
+        action_id="act-001-replay",
+        proposed_delta=0.04,
+        authority=authority_replay,
+        target_id="grid-node-01",
+        scope="grid.setpoint.adjust",
+        requester_proof=proof_replay,
     )[0]
     stage1_ok = (
         env_atten.verdict == GovernanceVerdict.PERMIT_ATTENUATED
