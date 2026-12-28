@@ -15,8 +15,9 @@ import os
 from pathlib import Path
 import time
 from typing import Any
+from types import SimpleNamespace
 
-from core.sigilith import AutonomyEnvelope
+from core.sigilith import AutonomyEnvelope, GovernanceVerdict
 
 GENESIS_HASH = "0" * 64
 
@@ -54,6 +55,11 @@ class TraceGuardRecord:
     prev_hash: str
     entry_hash: str
     approval_state: str = "RECORDED"
+    approval_key_id: str = ""
+    approval_nonce: str = ""
+    transaction_digest: str = ""
+    target_id: str = ""
+    scope: str = ""
 
 
 class TraceGuardLedger:
@@ -125,6 +131,11 @@ class TraceGuardLedger:
                     prev_hash=str(unsigned["prev_hash"]),
                     entry_hash=str(recorded_hash),
                     approval_state=str(unsigned.get("approval_state", "RECORDED")),
+                    approval_key_id=str(unsigned.get("approval_key_id", "")),
+                    approval_nonce=str(unsigned.get("approval_nonce", "")),
+                    transaction_digest=str(unsigned.get("transaction_digest", "")),
+                    target_id=str(unsigned.get("target_id", "")),
+                    scope=str(unsigned.get("scope", "")),
                 )
             )
             expected_prev = actual_hash
@@ -148,10 +159,23 @@ class TraceGuardLedger:
         timestamp: float | None = None,
         authority: Any = None,
         approval_state: str = "RECORDED",
+        approval_context: dict[str, str] | None = None,
     ) -> TraceGuardRecord:
         """Append a cryptographically chained autonomy and delegation attribution record."""
-        if approval_state not in {"RECORDED", "PENDING", "COMMITTED", "DENIED", "REPLAY_REJECTED", "REJECTED"}:
+        if approval_state not in {"RECORDED", "PENDING", "COMMITTED", "DENIED", "REPLAY_REJECTED", "REJECTED", "ABORTED", "RECONCILIATION_REQUIRED"}:
             raise ValueError("Invalid TraceGuard approval_state")
+        context = approval_context or {}
+        if not isinstance(context, dict) or any(
+            key not in {"key_id", "nonce", "transaction_digest", "target_id", "scope"}
+            or not isinstance(value, str)
+            for key, value in context.items()
+        ):
+            raise ValueError("Invalid TraceGuard approval_context")
+        approval_key_id = context.get("key_id", "")
+        approval_nonce = context.get("nonce", "")
+        transaction_digest = context.get("transaction_digest", "")
+        target_id = context.get("target_id", "")
+        scope = context.get("scope", "")
         seq = len(self._records)
         ts = float(timestamp) if timestamp is not None else time.time()
         prev_hash = self.head_hash
@@ -178,6 +202,11 @@ class TraceGuardLedger:
             "delegation_depth": delegation_depth,
             "chain_digest": chain_digest,
             "approval_state": approval_state,
+            "approval_key_id": approval_key_id,
+            "approval_nonce": approval_nonce,
+            "transaction_digest": transaction_digest,
+            "target_id": target_id,
+            "scope": scope,
             "prev_hash": prev_hash,
         }
         entry_hash = self._compute_entry_hash(unsigned)
@@ -214,6 +243,44 @@ class TraceGuardLedger:
             prev_hash=prev_hash,
             entry_hash=entry_hash,
             approval_state=approval_state,
+            approval_key_id=approval_key_id,
+            approval_nonce=approval_nonce,
+            transaction_digest=transaction_digest,
+            target_id=target_id,
+            scope=scope,
         )
         self._records.append(rec)
         return rec
+
+    def append_transition(self, record: TraceGuardRecord, approval_state: str) -> TraceGuardRecord:
+        """Append a lifecycle transition copied from an authenticated pending record."""
+        envelope = AutonomyEnvelope(
+            verdict=GovernanceVerdict(record.verdict),
+            alpha=record.alpha,
+            headroom_pressure=record.headroom_pressure,
+            sequence_drift=record.sequence_drift,
+            action_direction=record.action_direction,
+            permitted_delta=record.permitted_delta,
+            reason=record.reason,
+        )
+        authority = SimpleNamespace(
+            root_principal=record.root_principal,
+            requester_id=record.requester_id,
+            delegation_depth=record.delegation_depth,
+            chain_digest=record.chain_digest,
+        )
+        return self.append(
+            action_id=record.action_id,
+            permit_digest=record.permit_digest,
+            proposed_delta=record.proposed_delta,
+            envelope=envelope,
+            authority=authority,
+            approval_state=approval_state,
+            approval_context={
+                "key_id": record.approval_key_id,
+                "nonce": record.approval_nonce,
+                "transaction_digest": record.transaction_digest,
+                "target_id": record.target_id,
+                "scope": record.scope,
+            },
+        )
