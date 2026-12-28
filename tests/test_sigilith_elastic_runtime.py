@@ -7,6 +7,7 @@ import pytest
 from core.sigilith import GovernanceVerdict, SigilithAutonomyEngine
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
 
 
 def test_sigilith_four_cases_headroom_and_direction() -> None:
@@ -49,6 +50,11 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
 
     # 1. Attenuated action succeeds once, records telemetry, and rejects replay
     env = engine.evaluate(current_state=0.78, proposed_delta=0.04, recent_deltas=[0.02, 0.02])
+    authority_1, proof_1 = create_action_proof(
+        key_id="node-01", nonce="n-001", transaction_digest="tx-abc",
+        action_id="act-001", target_id="node-01", scope="node.setpoint.adjust",
+        proposed_delta=0.04,
+    )
     ok, digest = store.consume_attenuated(
         key_id="node-01",
         nonce="n-001",
@@ -57,6 +63,10 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
         ledger=ledger,
         action_id="act-001",
         proposed_delta=0.04,
+        authority=authority_1,
+        target_id="node-01",
+        scope="node.setpoint.adjust",
+        requester_proof=proof_1,
     )
     assert ok is True
     assert [r.approval_state for r in ledger.records] == ["PENDING", "COMMITTED"]
@@ -67,11 +77,22 @@ def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
     assert rec.action_direction == "DESTABILIZING"
 
     # Replay of same nonce fails closed
+    authority_replay, proof_replay = create_action_proof(
+        key_id="node-01", nonce="n-001", transaction_digest="tx-abc",
+        action_id="act-001-replay", target_id="node-01",
+        scope="node.setpoint.adjust", proposed_delta=0.04,
+    )
     replay_ok, _ = store.consume_attenuated(
         key_id="node-01",
         nonce="n-001",
         transaction_digest="tx-abc",
         envelope=env,
+        action_id="act-001-replay",
+        proposed_delta=0.04,
+        authority=authority_replay,
+        target_id="node-01",
+        scope="node.setpoint.adjust",
+        requester_proof=proof_replay,
     )
     assert replay_ok is False
 
