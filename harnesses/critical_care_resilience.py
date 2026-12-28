@@ -164,7 +164,7 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     db_path = out / "guardian-replay.sqlite"
     ledger = TraceGuardLedger(ledger_path)
     store = SQLiteReplayStore.initialize_store(db_path)
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     boundary = NonActuatingOTBoundaryAdapter(engine)
 
     # Synthetic assets are immutable throughout this exercise.
