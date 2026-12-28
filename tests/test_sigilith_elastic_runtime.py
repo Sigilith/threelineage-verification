@@ -10,7 +10,7 @@ from core.transaction_authorization import SQLiteReplayStore
 
 
 def test_sigilith_four_cases_headroom_and_direction() -> None:
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
 
     # Case A: Corrective action moving toward nominal restores safety margin -> alpha = 1.0
     env_a = engine.evaluate(current_state=0.78, proposed_delta=-0.08, recent_deltas=[0.04, 0.04, 0.04])
@@ -43,7 +43,7 @@ def test_sigilith_four_cases_headroom_and_direction() -> None:
 
 
 def test_guardian_attenuated_permit_and_traceguard_chain(tmp_path) -> None:
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     store = SQLiteReplayStore.initialize_store(tmp_path / "guardian.db")
     ledger = TraceGuardLedger(tmp_path / "traceguard.jsonl")
 
@@ -119,7 +119,7 @@ def test_sigilith_rejects_invalid_configuration_and_nonfinite_history() -> None:
         with pytest.raises(ValueError):
             SigilithAutonomyEngine(**kwargs)
 
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     invalid = engine.evaluate(
         current_state=0.5,
         proposed_delta=0.01,
@@ -132,7 +132,7 @@ def test_sigilith_rejects_invalid_configuration_and_nonfinite_history() -> None:
 def test_traceguard_hmac_rejects_wrong_secret(tmp_path, monkeypatch) -> None:
     ledger_path = tmp_path / "authenticated.jsonl"
     ledger = TraceGuardLedger(ledger_path)
-    envelope = SigilithAutonomyEngine().evaluate(current_state=0.46, proposed_delta=0.01)
+    envelope = SigilithAutonomyEngine(max_step_delta=0.10).evaluate(current_state=0.46, proposed_delta=0.01)
     ledger.append("action-1", "digest-1", 0.01, envelope)
 
     monkeypatch.setenv("TRACEGUARD_HMAC_SECRET", "different-traceguard-secret-32-bytes-minimum")
