@@ -260,7 +260,7 @@ def run(args):
         raise SystemExit(f"Evidence directory must be empty: {out}")
     ledger = TraceGuardLedger(out / "traceguard.jsonl")
     journal = EvidenceJournal(out / "agent-events.jsonl")
-    engine, view = SigilithAutonomyEngine(), View()
+    engine, view = SigilithAutonomyEngine(max_step_delta=0.10), View()
     server = serve(view, args.port)
     root, orch = ed25519.Ed25519PrivateKey.generate(), ed25519.Ed25519PrivateKey.generate()
     verifier = DelegationChainVerifier(
