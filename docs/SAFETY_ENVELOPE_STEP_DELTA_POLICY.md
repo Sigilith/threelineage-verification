@@ -46,3 +46,24 @@ The Sigilith engine now accepts an explicit `max_step_delta` configuration. Its 
 The numeric value `0.10` used in synthetic tests and harnesses is a test fixture only. It is not an owner-approved operational limit and must not be copied into production configuration. The operational limit remains **UNRESOLVED / NOT APPROVED**, so non-zero operational proposals remain blocked unless and until the owner supplies and approves the applicable bound.
 
 Crash-recovery handling for approval evidence is also being implemented separately: PENDING records are bound to their approval key/nonce/digest and reconciliation can mark them COMMITTED only when the authenticated nonce store contains the exact bound digest, ABORTED when no nonce was consumed, or RECONCILIATION_REQUIRED when the evidence is insufficient or conflicts.
+
+## Requester proof and interrupted-approval recovery
+
+Permitted `consume_attenuated` requests now require all of the following:
+
+- a verifier-issued delegation context with a trusted leaf requester public key and a still-valid authority lifetime;
+- an Ed25519 requester signature over the exact requester ID, key ID, nonce, transaction digest, action ID, target ID, scope, proposed delta, issue time, and expiry;
+- a matching scope in the verified delegation context.
+
+The proof digest, target, scope, key ID, nonce, and bound transaction digest are included in the permit digest and TraceGuard evidence. Missing, mismatched, expired, invalidly signed, or untrusted proofs are denied before nonce consumption.
+
+New PENDING evidence records retain the approval identity and bound digest. Recovery checks the authenticated nonce store: an exact matching consumed digest may be advanced to COMMITTED; an absent nonce may be marked ABORTED; a mismatch, missing identity, or integrity uncertainty is marked RECONCILIATION_REQUIRED. It never converts ambiguous evidence into an approval. Legacy PENDING records without the new identity fields cannot be automatically resolved.
+
+## External controls still required before security acceptance
+
+Two controls cannot be honestly declared closed by repository-only code changes:
+
+1. **HMAC key custody and rotation.** The required secret must be provisioned, retained, rotated, and revoked by an independently governed secret-management process. The repository does not prove custody or provide a KMS integration. Existing unauthenticated ledgers also require a separately approved, independently witnessed migration procedure.
+2. **Independent TraceGuard tail checkpoint.** The local hash/HMAC chain detects modification of retained records, but a party able to truncate the tail and restore a valid earlier state may evade detection. Production acceptance requires an independently retained checkpoint or remote witness whose custody is outside the ledger host and its HMAC-key control domain.
+
+These are explicit external acceptance blockers. No claim of full tamper-proofing, production readiness, or independent security acceptance is made until those controls are integrated and independently tested.
