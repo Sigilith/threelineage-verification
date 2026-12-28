@@ -65,8 +65,9 @@ def run_adv_004_elastic_pipeline() -> str:
         and 0.20 <= env_atten.alpha < 1.0
         and accepted_1 is True
         and replay_blocked is True
-        and len(ledger.records) == 1
-        and ledger.records[0].permit_digest == digest_1
+        and len(ledger.records) == 2
+        and ledger.records[-1].approval_state == "COMMITTED"
+        and ledger.records[-1].permit_digest == digest_1
     )
     print(f"[+] Stage 1 complete: alpha={env_atten.alpha}, replay_blocked={replay_blocked}")
 
@@ -85,7 +86,8 @@ def run_adv_004_elastic_pipeline() -> str:
         env_hold.verdict == GovernanceVerdict.HOLD_ESCALATE
         and env_hold.permitted_delta == 0.0
         and accepted_2 is False
-        and len(ledger.records) == 2
+        and len(ledger.records) == 3
+        and ledger.records[-1].approval_state == "DENIED"
     )
     print(f"[+] Stage 2 complete: verdict={env_hold.verdict.value}, permit_consumed={accepted_2}")
 
@@ -104,7 +106,8 @@ def run_adv_004_elastic_pipeline() -> str:
         env_fc.verdict == GovernanceVerdict.FAIL_CLOSED
         and env_fc.permitted_delta == 0.0
         and accepted_3 is False
-        and len(ledger.records) == 3
+        and len(ledger.records) == 4
+        and ledger.records[-1].approval_state == "DENIED"
     )
     print(f"[+] Stage 3 complete: verdict={env_fc.verdict.value}, permit_consumed={accepted_3}")
 
