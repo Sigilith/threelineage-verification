@@ -194,6 +194,13 @@ class SQLiteReplayStore:
         """Compatibility helper; identity strings are never used for v2 integrity."""
         return [f"{r['key_id']}:{r['nonce']}" for r in self._get_all_rows(db_conn)]
 
+    def _nonce_exists_locked(self, key_id: str, nonce: str) -> bool:
+        with contextlib.closing(self._connect()) as db:
+            self._validate_schema(db)
+            rows = self._get_all_rows(db)
+            self.sidecar.load_and_verify(rows)
+            return any(row["key_id"] == key_id and row["nonce"] == nonce for row in rows)
+
     def consume(self, key_id: str, nonce: str, digest: str) -> bool:
         if not all(isinstance(v, str) and v for v in (key_id, nonce, digest)):
             raise ValueError("key_id, nonce and digest must be non-empty strings")
@@ -268,17 +275,33 @@ class SQLiteReplayStore:
             transaction_digest, envelope.alpha, envelope.permitted_delta,
             envelope.verdict.value, authority,
         )
-        if envelope.verdict.value not in ("PERMIT_FULL", "PERMIT_ATTENUATED"):
+        record_args = {
+            "action_id": action_id or f"{key_id}:{nonce}",
+            "permit_digest": bound_digest,
+            "proposed_delta": proposed_delta,
+            "envelope": envelope,
+            "authority": authority,
+        }
+        permitted = envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED")
+        if not permitted:
             if ledger is not None:
-                ledger.append(
-                    action_id=action_id or f"{key_id}:{nonce}", permit_digest=bound_digest,
-                    proposed_delta=proposed_delta, envelope=envelope, authority=authority,
-                )
+                ledger.append(**record_args, approval_state="DENIED")
             return False, bound_digest
-        accepted = self.consume(key_id, nonce, bound_digest)
-        if accepted and ledger is not None:
-            ledger.append(
-                action_id=action_id or f"{key_id}:{nonce}", permit_digest=bound_digest,
-                proposed_delta=proposed_delta, envelope=envelope, authority=authority,
-            )
-        return accepted, bound_digest
+
+        if ledger is None:
+            return self.consume(key_id, nonce, bound_digest), bound_digest
+
+        # Serialize the ledger prepare and nonce consume under the same writer lock.
+        # If the process dies or final evidence publication fails, PENDING remains
+        # an explicit UNKNOWN state; execution must require a COMMITTED record.
+        with self._exclusive_lock():
+            if self._nonce_exists_locked(key_id, nonce):
+                ledger.append(**record_args, approval_state="REPLAY_REJECTED")
+                return False, bound_digest
+            ledger.append(**record_args, approval_state="PENDING")
+            accepted = self._consume_locked(key_id, nonce, bound_digest)
+            if not accepted:
+                ledger.append(**record_args, approval_state="REJECTED")
+                return False, bound_digest
+            ledger.append(**record_args, approval_state="COMMITTED")
+            return True, bound_digest
