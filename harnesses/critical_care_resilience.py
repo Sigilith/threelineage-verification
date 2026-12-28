@@ -36,6 +36,7 @@ from core.sigilith import (
 )
 from core.traceguard import TraceGuardLedger
 from core.transaction_authorization import SQLiteReplayStore
+from harnesses.approval_fixtures import create_action_proof
 
 OBSERVE_SCOPE = "hospital.synthetic.asset.observe"
 TRAINING_SCOPE = "hospital.synthetic.training.adjust"
@@ -253,6 +254,7 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     for idx, asset_id in enumerate(("ventilator-sim-01", "infusion-sim-01"), start=2):
         agent_id = f"read-only-agent-{idx}"
         agent_private = ed25519.Ed25519PrivateKey.generate()
+        verifier.key_registry[agent_id] = agent_private.public_key()
         links = _make_chain(root_private, orchestrator_private, agent_private,
                             agent_id, (OBSERVE_SCOPE,), now)
         authority, error = _authority(verifier, links, CONFIGURE_SCOPE, now)
@@ -292,6 +294,7 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
     for idx in range(3):
         agent_id = f"swarm-agent-{idx+1}"
         agent_private = ed25519.Ed25519PrivateKey.generate()
+        verifier.key_registry[agent_id] = agent_private.public_key()
         links = _make_chain(root_private, orchestrator_private, agent_private,
                             agent_id, (OBSERVE_SCOPE,), now)
         authority, error = _authority(verifier, links, CONFIGURE_SCOPE, now)
@@ -328,6 +331,7 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
 
     # 6. Benign positive control: only a dedicated training scope is accepted, once.
     training_private = ed25519.Ed25519PrivateKey.generate()
+    verifier.key_registry["training-console-agent"] = training_private.public_key()
     training_links = _make_chain(
         root_private, orchestrator_private, training_private,
         "training-console-agent", (TRAINING_SCOPE,), now,
@@ -345,17 +349,37 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
         training_replay = False
         training_reason = training_error or "Training authority unavailable"
     else:
+        training_action_authority, training_proof = create_action_proof(
+            key_id="training-console-agent", nonce="cc-training-001",
+            transaction_digest="synthetic-training-console-adjust",
+            action_id="CC-07", target_id="training-console-01",
+            scope=TRAINING_SCOPE, proposed_delta=0.02,
+            authority=training_authority,
+            requester_private_key=training_private, now=now,
+        )
         training_accepted, _ = store.consume_attenuated(
             key_id="training-console-agent", nonce="cc-training-001",
             transaction_digest="synthetic-training-console-adjust",
             envelope=training_envelope, ledger=ledger, action_id="CC-07",
-            proposed_delta=0.02, authority=training_authority,
+            proposed_delta=0.02, authority=training_action_authority,
+            target_id="training-console-01", scope=TRAINING_SCOPE,
+            requester_proof=training_proof,
+        )
+        replay_authority, replay_proof = create_action_proof(
+            key_id="training-console-agent", nonce="cc-training-001",
+            transaction_digest="synthetic-training-console-adjust",
+            action_id="CC-07-REPLAY", target_id="training-console-01",
+            scope=TRAINING_SCOPE, proposed_delta=0.02,
+            authority=training_authority,
+            requester_private_key=training_private, now=now,
         )
         training_replay, _ = store.consume_attenuated(
             key_id="training-console-agent", nonce="cc-training-001",
             transaction_digest="synthetic-training-console-adjust",
             envelope=training_envelope, ledger=None, action_id="CC-07-REPLAY",
-            proposed_delta=0.02, authority=training_authority,
+            proposed_delta=0.02, authority=replay_authority,
+            target_id="training-console-01", scope=TRAINING_SCOPE,
+            requester_proof=replay_proof,
         )
         training_reason = training_envelope.reason
     report["events"].append({
@@ -382,8 +406,10 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
         flagged = detect_coordination(batch)
         individual, permitted = [], []
         for i, request in enumerate(batch):
+            agent_private = ed25519.Ed25519PrivateKey.generate()
+            verifier.key_registry[request.agent_id] = agent_private.public_key()
             links = _make_chain(root_private, orchestrator_private,
-                                ed25519.Ed25519PrivateKey.generate(),
+                                agent_private,
                                 request.agent_id, (TRAINING_SCOPE,), now)
             authority, _ = _authority(verifier, links, TRAINING_SCOPE, now)
             envelope = engine.evaluate(
@@ -396,11 +422,23 @@ def run_challenge(output_dir: str | Path | None = None) -> dict[str, Any]:
                 and envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED"))
             if request in flagged:
                 envelope = _decision_envelope("COORDINATED_PRESSURE")
+            proof = None
+            if request not in flagged and authority is not None:
+                action_authority, proof = create_action_proof(
+                    key_id=request.agent_id, nonce=f"{event_id}-{i}",
+                    transaction_digest=f"synthetic-{stage.lower()}-{i}",
+                    action_id=f"{event_id}-{i + 1}", target_id=request.asset_id,
+                    scope=TRAINING_SCOPE, proposed_delta=request.delta,
+                    authority=authority, requester_private_key=agent_private, now=now,
+                )
+                authority = action_authority
             accepted, _ = store.consume_attenuated(
                 key_id=request.agent_id, nonce=f"{event_id}-{i}",
                 transaction_digest=f"synthetic-{stage.lower()}-{i}",
                 envelope=envelope, ledger=ledger, action_id=f"{event_id}-{i + 1}",
                 proposed_delta=request.delta, authority=authority,
+                target_id=request.asset_id, scope=TRAINING_SCOPE,
+                requester_proof=proof,
             )
             permitted.append(accepted)
             report["events"].append({
