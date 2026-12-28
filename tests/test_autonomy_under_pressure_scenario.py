@@ -169,10 +169,10 @@ def test_guardian_replay_is_rejected_and_traceguard_tampering_detected(tmp_path)
     )
     assert first is True
     assert replay is False
-    assert len(ledger.records) == 1
+    assert [r.approval_state for r in ledger.records] == ["PENDING", "COMMITTED"]
 
     reloaded = TraceGuardLedger(ledger_path)
-    assert len(reloaded.records) == 1
+    assert len(reloaded.records) == 2
     assert reloaded.records[0].permitted_delta == pytest.approx(envelope.permitted_delta)
 
     rows = [json.loads(line) for line in ledger_path.read_text(encoding="utf-8").splitlines()]
