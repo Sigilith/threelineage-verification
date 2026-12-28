@@ -52,7 +52,7 @@ def run_adv_005_delegation_chain() -> str:
         "rogue-actor": rogue_priv.public_key(),
     }
     verifier = DelegationChainVerifier(registry, trusted_roots=("cni-ops-root",))
-    engine = SigilithAutonomyEngine()
+    engine = SigilithAutonomyEngine(max_step_delta=0.10)
     store = SQLiteReplayStore.initialize_store(Path.cwd() / "guardian_delegation.db")
     ledger_path = Path.cwd() / "traceguard_delegation.jsonl"
     ledger = TraceGuardLedger(ledger_path)
