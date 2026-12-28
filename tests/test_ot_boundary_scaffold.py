@@ -5,11 +5,12 @@ from __future__ import annotations
 import pytest
 
 from adapters.ot.boundary import NonActuatingOTBoundaryAdapter, OTTelemetryFrame
+from core.sigilith import SigilithAutonomyEngine
 from core.sigilith import GovernanceVerdict
 
 
 def test_attenuates_setpoint_without_actuating() -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
     frame = OTTelemetryFrame(
         protocol="OPC-UA",
         zone_id="zone-3-substation",
@@ -27,7 +28,7 @@ def test_attenuates_setpoint_without_actuating() -> None:
 
 
 def test_blocks_when_sis_trip_or_bad_quality() -> None:
-    adapter = NonActuatingOTBoundaryAdapter()
+    adapter = NonActuatingOTBoundaryAdapter(SigilithAutonomyEngine(max_step_delta=0.10))
     frame = OTTelemetryFrame(
         protocol="DNP3",
         zone_id="zone-2-feeder",
