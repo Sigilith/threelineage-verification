@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from core.auth_sidecar import AuthSidecarManager
+from core.identity import RequesterActionProof, verify_requester_action
 
 
 class SQLiteReplayStore:
@@ -308,6 +309,9 @@ class SQLiteReplayStore:
         permitted_delta: float,
         verdict: str,
         authority: Any = None,
+        target_id: str = "",
+        scope: str = "",
+        requester_proof_digest: str = "",
     ) -> str:
         import hashlib
         import json
@@ -319,6 +323,9 @@ class SQLiteReplayStore:
             "root_principal": str(authority.root_principal) if authority is not None else "UNBOUND",
             "requester_id": str(authority.requester_id) if authority is not None else "UNBOUND",
             "chain_digest": str(authority.chain_digest) if authority is not None else "0" * 64,
+            "target_id": target_id,
+            "scope": scope,
+            "requester_proof_digest": requester_proof_digest,
         }, sort_keys=True, separators=(",", ":"), allow_nan=False)
         return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
@@ -326,13 +333,36 @@ class SQLiteReplayStore:
         self, key_id: str, nonce: str, transaction_digest: str, envelope: Any,
         ledger: Any = None, action_id: str | None = None,
         proposed_delta: float = 0.0, authority: Any = None,
+        target_id: str | None = None, scope: str | None = None,
+        requester_proof: RequesterActionProof | None = None,
     ) -> tuple[bool, str]:
+        action_id_value = action_id or f"{key_id}:{nonce}"
+        permitted = envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED")
+        proof_digest = ""
+        proof_error = None
+        if permitted:
+            if not target_id or not scope or authority is None or requester_proof is None:
+                proof_error = "Requester action proof, target, scope, and verified authority are required"
+            else:
+                try:
+                    proof_digest = verify_requester_action(
+                        requester_proof, authority,
+                        key_id=key_id, nonce=nonce,
+                        transaction_digest=transaction_digest,
+                        action_id=action_id_value, target_id=target_id, scope=scope,
+                        proposed_delta=proposed_delta,
+                    )
+                except (ValueError, TypeError) as exc:
+                    proof_error = str(exc)
+
         bound_digest = self.bind_envelope_digest(
             transaction_digest, envelope.alpha, envelope.permitted_delta,
             envelope.verdict.value, authority,
+            target_id=target_id or "", scope=scope or "",
+            requester_proof_digest=proof_digest,
         )
         record_args = {
-            "action_id": action_id or f"{key_id}:{nonce}",
+            "action_id": action_id_value,
             "permit_digest": bound_digest,
             "proposed_delta": proposed_delta,
             "envelope": envelope,
@@ -341,12 +371,12 @@ class SQLiteReplayStore:
                 "key_id": key_id,
                 "nonce": nonce,
                 "transaction_digest": bound_digest,
-                "target_id": "",
-                "scope": "",
+                "target_id": target_id or "",
+                "scope": scope or "",
+                "requester_proof_digest": proof_digest,
             },
         }
-        permitted = envelope.verdict.value in ("PERMIT_FULL", "PERMIT_ATTENUATED")
-        if not permitted:
+        if not permitted or proof_error is not None:
             if ledger is not None:
                 ledger.append(**record_args, approval_state="DENIED")
             return False, bound_digest
