@@ -7,6 +7,7 @@ export PYTHONPATH="$ROOT${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 export GUARDIAN_HMAC_SECRET="${GUARDIAN_HMAC_SECRET:-$(python -c 'import secrets; print(secrets.token_hex(32))')}"
 export VERIFIER_HMAC_SECRET="${VERIFIER_HMAC_SECRET:-$(python -c 'import secrets; print(secrets.token_hex(32))')}"
+export TRACEGUARD_HMAC_SECRET="${TRACEGUARD_HMAC_SECRET:-$(python -c 'import secrets; print(secrets.token_hex(32))')}"
 
 python -m pytest -p no:cacheprovider -q
 
